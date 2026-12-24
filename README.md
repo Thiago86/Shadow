@@ -39,6 +39,59 @@ The original port was removed from GitHub. This project preserves and improves u
 3. Copy your PC game files (the full Sekiro game folder) to your phone's internal storage
 4. Open the app, select the game folder, and press PLAY
 
+### Tested device
+
+- **Samsung Galaxy S25 Ultra** (Snapdragon 8 Elite, 12GB RAM) — **TESTED**
+
+### Compatible devices (not tested)
+
+The following devices have Snapdragon processors with Adreno GPU and should be compatible, but have NOT been tested. Performance may vary.
+
+**Recommended (Snapdragon 888 or higher):**
+
+| Brand | Model | Chipset | GPU |
+|-------|-------|---------|-----|
+| Samsung | Galaxy S25 Ultra / S25+ / S25 | Snapdragon 8 Elite | Adreno 830 |
+| Samsung | Galaxy S24 Ultra | Snapdragon 8 Gen 3 | Adreno 750 |
+| Samsung | Galaxy S23 Ultra / S23+ / S23 | Snapdragon 8 Gen 2 | Adreno 740 |
+| Samsung | Galaxy S22 Ultra / S22+ / S22 | Snapdragon 8 Gen 1 | Adreno 730 |
+| Samsung | Galaxy S21 Ultra / S21+ / S21 (Snapdragon) | Snapdragon 888 | Adreno 660 |
+| Samsung | Galaxy Z Fold 6 / Z Flip 6 | Snapdragon 8 Gen 3 | Adreno 750 |
+| Samsung | Galaxy Z Fold 5 / Z Flip 5 | Snapdragon 8 Gen 2 | Adreno 740 |
+| OnePlus | 13 | Snapdragon 8 Elite | Adreno 830 |
+| OnePlus | 12 | Snapdragon 8 Gen 3 | Adreno 750 |
+| OnePlus | 11 | Snapdragon 8 Gen 2 | Adreno 740 |
+| Xiaomi | 15 / 15 Pro | Snapdragon 8 Elite | Adreno 830 |
+| Xiaomi | 14 / 14 Pro | Snapdragon 8 Gen 3 | Adreno 750 |
+| Xiaomi | 13 / 13 Pro | Snapdragon 8 Gen 2 | Adreno 740 |
+| Xiaomi | Poco F7 Pro | Snapdragon 8 Gen 3 | Adreno 750 |
+| Xiaomi | Poco F6 Pro | Snapdragon 8 Gen 2 | Adreno 740 |
+| Asus | ROG Phone 9 | Snapdragon 8 Elite | Adreno 830 |
+| Asus | ROG Phone 8 / 8 Pro | Snapdragon 8 Gen 3 | Adreno 750 |
+| Asus | ROG Phone 7 / 7 Ultimate | Snapdragon 8 Gen 2 | Adreno 740 |
+| Nubia | RedMagic 10 Pro | Snapdragon 8 Elite | Adreno 830 |
+| Nubia | RedMagic 9 Pro | Snapdragon 8 Gen 3 | Adreno 750 |
+| Motorola | Edge 50 Ultra | Snapdragon 8s Gen 3 | Adreno 735 |
+| Sony | Xperia 1 VI | Snapdragon 8 Gen 3 | Adreno 750 |
+
+**May work (Snapdragon 855–870, lower performance expected):**
+
+| Brand | Model | Chipset | GPU |
+|-------|-------|---------|-----|
+| Samsung | Galaxy S20 Ultra / S20+ / S20 (Snapdragon) | Snapdragon 865 | Adreno 650 |
+| Samsung | Galaxy S10+ / S10 / S10e (Snapdragon) | Snapdragon 855 | Adreno 640 |
+| Samsung | Galaxy Note 20 Ultra (Snapdragon) | Snapdragon 865+ | Adreno 650 |
+| Samsung | Galaxy Note 10+ (Snapdragon) | Snapdragon 855 | Adreno 640 |
+| OnePlus | 9 / 9 Pro | Snapdragon 888 | Adreno 660 |
+| OnePlus | 8 / 8 Pro | Snapdragon 865 | Adreno 650 |
+| OnePlus | 7T / 7 Pro | Snapdragon 855+ | Adreno 640 |
+| Xiaomi | Poco F3 | Snapdragon 870 | Adreno 650 |
+| Xiaomi | Poco F2 Pro | Snapdragon 865 | Adreno 650 |
+| Asus | ROG Phone 5 / 5s | Snapdragon 888 / 888+ | Adreno 660 |
+| Asus | ROG Phone 3 | Snapdragon 865+ | Adreno 650 |
+
+> **WARNING:** Samsung Galaxy phones sold OUTSIDE the USA may use Exynos processors instead of Snapdragon. Check your phone's processor in Settings > About Phone before installing. Exynos is NOT compatible.
+
 ### Current status
 
 This is a **test version (v0.1)**. It may contain bugs and is provided as-is for testing purposes.
@@ -139,6 +192,59 @@ O port original foi removido do GitHub. Este projeto preserva e melhora esse tra
 2. Instale o APK no celular
 3. Copie os arquivos do jogo de PC (a pasta completa do Sekiro) para o armazenamento interno do celular
 4. Abra o app, selecione a pasta do jogo e aperte JOGAR
+
+### Dispositivo testado
+
+- **Samsung Galaxy S25 Ultra** (Snapdragon 8 Elite, 12GB RAM) — **TESTADO**
+
+### Dispositivos compativeis (nao testados)
+
+Os seguintes dispositivos possuem processadores Snapdragon com GPU Adreno e devem ser compativeis, mas NAO foram testados. O desempenho pode variar.
+
+**Recomendados (Snapdragon 888 ou superior):**
+
+| Marca | Modelo | Chipset | GPU |
+|-------|--------|---------|-----|
+| Samsung | Galaxy S25 Ultra / S25+ / S25 | Snapdragon 8 Elite | Adreno 830 |
+| Samsung | Galaxy S24 Ultra | Snapdragon 8 Gen 3 | Adreno 750 |
+| Samsung | Galaxy S23 Ultra / S23+ / S23 | Snapdragon 8 Gen 2 | Adreno 740 |
+| Samsung | Galaxy S22 Ultra / S22+ / S22 | Snapdragon 8 Gen 1 | Adreno 730 |
+| Samsung | Galaxy S21 Ultra / S21+ / S21 (Snapdragon) | Snapdragon 888 | Adreno 660 |
+| Samsung | Galaxy Z Fold 6 / Z Flip 6 | Snapdragon 8 Gen 3 | Adreno 750 |
+| Samsung | Galaxy Z Fold 5 / Z Flip 5 | Snapdragon 8 Gen 2 | Adreno 740 |
+| OnePlus | 13 | Snapdragon 8 Elite | Adreno 830 |
+| OnePlus | 12 | Snapdragon 8 Gen 3 | Adreno 750 |
+| OnePlus | 11 | Snapdragon 8 Gen 2 | Adreno 740 |
+| Xiaomi | 15 / 15 Pro | Snapdragon 8 Elite | Adreno 830 |
+| Xiaomi | 14 / 14 Pro | Snapdragon 8 Gen 3 | Adreno 750 |
+| Xiaomi | 13 / 13 Pro | Snapdragon 8 Gen 2 | Adreno 740 |
+| Xiaomi | Poco F7 Pro | Snapdragon 8 Gen 3 | Adreno 750 |
+| Xiaomi | Poco F6 Pro | Snapdragon 8 Gen 2 | Adreno 740 |
+| Asus | ROG Phone 9 | Snapdragon 8 Elite | Adreno 830 |
+| Asus | ROG Phone 8 / 8 Pro | Snapdragon 8 Gen 3 | Adreno 750 |
+| Asus | ROG Phone 7 / 7 Ultimate | Snapdragon 8 Gen 2 | Adreno 740 |
+| Nubia | RedMagic 10 Pro | Snapdragon 8 Elite | Adreno 830 |
+| Nubia | RedMagic 9 Pro | Snapdragon 8 Gen 3 | Adreno 750 |
+| Motorola | Edge 50 Ultra | Snapdragon 8s Gen 3 | Adreno 735 |
+| Sony | Xperia 1 VI | Snapdragon 8 Gen 3 | Adreno 750 |
+
+**Pode funcionar (Snapdragon 855–870, desempenho inferior esperado):**
+
+| Marca | Modelo | Chipset | GPU |
+|-------|--------|---------|-----|
+| Samsung | Galaxy S20 Ultra / S20+ / S20 (Snapdragon) | Snapdragon 865 | Adreno 650 |
+| Samsung | Galaxy S10+ / S10 / S10e (Snapdragon) | Snapdragon 855 | Adreno 640 |
+| Samsung | Galaxy Note 20 Ultra (Snapdragon) | Snapdragon 865+ | Adreno 650 |
+| Samsung | Galaxy Note 10+ (Snapdragon) | Snapdragon 855 | Adreno 640 |
+| OnePlus | 9 / 9 Pro | Snapdragon 888 | Adreno 660 |
+| OnePlus | 8 / 8 Pro | Snapdragon 865 | Adreno 650 |
+| OnePlus | 7T / 7 Pro | Snapdragon 855+ | Adreno 640 |
+| Xiaomi | Poco F3 | Snapdragon 870 | Adreno 650 |
+| Xiaomi | Poco F2 Pro | Snapdragon 865 | Adreno 650 |
+| Asus | ROG Phone 5 / 5s | Snapdragon 888 / 888+ | Adreno 660 |
+| Asus | ROG Phone 3 | Snapdragon 865+ | Adreno 650 |
+
+> **ATENCAO:** Celulares Samsung vendidos FORA dos EUA podem usar processadores Exynos em vez de Snapdragon. Verifique o processador do seu celular em Configuracoes > Sobre o telefone antes de instalar. Exynos NAO e compativel.
 
 ### Status atual
 
