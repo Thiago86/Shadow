@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8" standalone="no"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" 
+    android:compileSdkVersion="35" 
+    android:compileSdkVersionCodename="15" 
+    package="com.sekironative.port" 
+    platformBuildVersionCode="35" 
+    platformBuildVersionName="15">
+    
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE"/>
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"/>
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"/>
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
+    
+    <uses-feature android:name="android.hardware.vulkan.version" android:required="true" android:version="0x00401000"/>
+    
+    <application 
+        android:allowNativeHeapPointerTagging="false" 
+        android:appCategory="game" 
+        android:extractNativeLibs="true" 
+        android:hasCode="true" 
+        android:icon="@mipmap/ic_launcher" 
+        android:isGame="true" 
+        android:label="Sekiro Native" 
+        android:roundIcon="@mipmap/ic_launcher"
+        android:theme="@android:style/Theme.NoTitleBar.Fullscreen">
+        
+        <profileable android:shell="true"/>
+        
+        <!-- Our custom launcher activity -->
+        <activity 
+            android:name="com.sekironative.port.LauncherActivity" 
+            android:exported="true"
+            android:screenOrientation="sensorLandscape"
+            android:theme="@android:style/Theme.NoTitleBar.Fullscreen">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity>
+        
+        <!-- Original NativeActivity (launched by our launcher) -->
+        <activity 
+            android:configChanges="density|keyboard|keyboardHidden|navigation|orientation|screenLayout|screenSize|uiMode" 
+            android:exported="true" 
+            android:name="android.app.NativeActivity" 
+            android:screenOrientation="sensorLandscape" 
+            android:theme="@android:style/Theme.NoTitleBar.Fullscreen">
+            <meta-data android:name="android.app.lib_name" android:value="sekiro"/>
+        </activity>
+        
+        <!-- Cheats overlay service -->
+        <service
+            android:name="com.sekironative.port.CheatsOverlayService"
+            android:exported="false"/>
+            
+    </application>
+</manifest>

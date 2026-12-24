@@ -1,0 +1,19 @@
+# Build outputs
+*.apk
+*.apk.raw
+*.idsig
+
+# Decompiled APK directory (too large for git)
+apk_decompiled/
+
+# Native library (327MB - too large for git)
+lib/arm64-v8a/libsekiro.so
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# IDE
+.idea/
+*.iml
+.vscode/
