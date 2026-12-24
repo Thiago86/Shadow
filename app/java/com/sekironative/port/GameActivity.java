@@ -28,6 +28,7 @@ public class GameActivity extends NativeActivity implements View.OnClickListener
     protected void onCreate(Bundle saved) {
         startLog();
         defaultFpsCap();
+        generalLayouts();
         super.onCreate(saved);
         try {
             memory = new CheatMemory("/proc/self/mem", "/proc/self/maps");
@@ -44,6 +45,15 @@ public class GameActivity extends NativeActivity implements View.OnClickListener
             out.write("60\n");
         } catch (IOException e) {
             Log.w(TAG, "limite de FPS nao gravado", e);
+        }
+    }
+
+    /** Test against the blocky shading: the engine uses general image layouts while this file exists. */
+    private void generalLayouts() {
+        try {
+            new File(getExternalFilesDir(null), "gxn_general_layouts").createNewFile();
+        } catch (IOException e) {
+            Log.w(TAG, "gxn_general_layouts nao criado", e);
         }
     }
 
