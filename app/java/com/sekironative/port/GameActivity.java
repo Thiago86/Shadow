@@ -12,6 +12,7 @@ import android.widget.Button;
 import android.widget.PopupWindow;
 
 import java.io.File;
+import java.io.FileWriter;
 import java.io.IOException;
 
 /** The game activity plus a CHEATS button and a log file in Documents. */
@@ -26,11 +27,23 @@ public class GameActivity extends NativeActivity implements View.OnClickListener
     @Override
     protected void onCreate(Bundle saved) {
         startLog();
+        defaultFpsCap();
         super.onCreate(saved);
         try {
             memory = new CheatMemory("/proc/self/mem", "/proc/self/maps");
         } catch (IOException e) {
             Log.e(TAG, "sem acesso a memoria", e);
+        }
+    }
+
+    /** First run: 60 FPS, the PC game's own limit (the engine's default is 120). A later choice is kept. */
+    private void defaultFpsCap() {
+        File file = new File(getExternalFilesDir(null), "fps_cap");
+        if (file.exists()) return;
+        try (FileWriter out = new FileWriter(file)) {
+            out.write("60\n");
+        } catch (IOException e) {
+            Log.w(TAG, "limite de FPS nao gravado", e);
         }
     }
 
@@ -55,7 +68,7 @@ public class GameActivity extends NativeActivity implements View.OnClickListener
         button.setAlpha(0.6f);
         button.setOnClickListener(this);
         popup = new PopupWindow(button, -2, -2);
-        popup.showAtLocation(getWindow().getDecorView(), Gravity.TOP | Gravity.CENTER_HORIZONTAL, 0, 0);
+        popup.showAtLocation(getWindow().getDecorView(), Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL, 0, 0);
     }
 
     @Override
