@@ -16,7 +16,7 @@ The original port was removed from GitHub. This project preserves and improves u
 
 - Translates the entire PC game binary (x86) to ARM64 machine code
 - Wraps it in an Android NativeActivity that interfaces with Vulkan for rendering
-- Adds a custom launcher
+- Adds a custom launcher with parallax artwork in Portuguese, Spanish and English
 - Saves a log to `Documents/SekiroNative`
 - Removes test/debug messages from the original port
 
@@ -104,10 +104,7 @@ Shadow/
     AndroidManifest.xml     - App manifest
     apktool.yml             - apktool config
     java/                   - Game activity (Java)
-    smali/                  - Smali bytecode (Android)
-      LauncherActivity.smali
-      LauncherActivity$PlayClickListener.smali
-      LauncherActivity$FolderClickListener.smali
+    assets/launcher/        - Font (artwork not included: bg.jpg, hero.png, fg.png)
   scripts/
     build.py                - APK build script
     patch_so.py             - ARM64 binary patching script
@@ -133,7 +130,8 @@ Shadow/
 
 2. Copy modified files:
    ```bash
-   cp app/smali/*.smali apk_decompiled/smali/com/sekironative/port/
+   rm -rf apk_decompiled/smali
+   cp -r app/assets apk_decompiled/
    cp app/AndroidManifest.xml apk_decompiled/
    ```
 
@@ -177,7 +175,7 @@ O port original foi removido do GitHub. Este projeto preserva e melhora esse tra
 
 - Traduz todo o binario do jogo de PC (x86) para codigo de maquina ARM64
 - Encapsula em uma NativeActivity Android que usa Vulkan para renderizacao
-- Adiciona um launcher customizado
+- Adiciona um launcher customizado com arte em parallax, em portugues, espanhol e ingles
 - Salva um log em `Documentos/SekiroNative`
 - Remove mensagens de teste/debug do port original
 
@@ -265,10 +263,7 @@ Shadow/
     AndroidManifest.xml     - Manifesto do app
     apktool.yml             - Configuracao do apktool
     java/                   - Activity do jogo (Java)
-    smali/                  - Codigo smali (bytecode Android)
-      LauncherActivity.smali
-      LauncherActivity$PlayClickListener.smali
-      LauncherActivity$FolderClickListener.smali
+    assets/launcher/        - Fonte (arte nao incluida: bg.jpg, hero.png, fg.png)
   scripts/
     build.py                - Script de build do APK
     patch_so.py             - Script de patch do binario ARM64
@@ -294,7 +289,8 @@ Shadow/
 
 2. Copie os arquivos modificados:
    ```bash
-   cp app/smali/*.smali apk_decompiled/smali/com/sekironative/port/
+   rm -rf apk_decompiled/smali
+   cp -r app/assets apk_decompiled/
    cp app/AndroidManifest.xml apk_decompiled/
    ```
 

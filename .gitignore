@@ -17,3 +17,5 @@ Thumbs.db
 .idea/
 *.iml
 .vscode/
+app/assets/launcher/*.jpg
+app/assets/launcher/*.png

@@ -1,0 +1,44 @@
+package com.sekironative.port;
+
+import android.content.Context;
+
+/** Interface texts in the language picked on the first screen. */
+final class Texts {
+    static final String[] CODES = {"PT", "ES", "EN"};
+    static final String[] PLAY = {"JOGAR", "JUGAR", "PLAY"};
+    static final String[] FOLDER = {"SELECIONAR PASTA", "ELEGIR CARPETA", "SELECT FOLDER"};
+    static final String[] FOUND = {"Jogo encontrado", "Juego encontrado", "Game found"};
+    static final String[] MISSING = {
+        "sekiro.exe nao encontrado na pasta Sekiro",
+        "No se encontro sekiro.exe en la carpeta Sekiro",
+        "sekiro.exe not found in the Sekiro folder"};
+    static final String[] WRONG_VERSION = {
+        "Versao do jogo diferente: e preciso a 1.06 da Steam",
+        "Version distinta: se necesita la 1.06 de Steam",
+        "Different game version: Steam 1.06 is required"};
+    static final String[] WRONG_FOLDER = {
+        "O jogo so le de Armazenamento interno/Sekiro",
+        "El juego solo lee de Almacenamiento interno/Sekiro",
+        "The game only reads from Internal storage/Sekiro"};
+    static final String[] ALLOW = {
+        "Ative o acesso a todos os arquivos e volte",
+        "Activa el acceso a todos los archivos y vuelve",
+        "Allow access to all files, then come back"};
+    static final String[] CLOSE = {"FECHAR", "CERRAR", "CLOSE"};
+    static final String[] LOCATED = {"jogo localizado", "juego localizado", "game located"};
+    static final String[] NOT_LOCATED = {"jogo nao localizado", "juego no localizado", "game not located"};
+    static final String[][] CHEATS = {
+        CheatMemory.NAMES,
+        {"Vida infinita", "No morir", "Postura infinita", "Golpe mortal",
+            "Objetos infinitos", "Emblemas infinitos", "Resurreccion infinita"},
+        {"Infinite health", "No death", "Infinite posture", "One hit kill",
+            "Infinite items", "Infinite emblems", "Infinite resurrection"}};
+
+    static int language(Context c) {
+        return c.getSharedPreferences("launcher", 0).getInt("language", 0);
+    }
+
+    static void setLanguage(Context c, int language) {
+        c.getSharedPreferences("launcher", 0).edit().putInt("language", language).apply();
+    }
+}

@@ -60,11 +60,12 @@ public class GameActivity extends NativeActivity implements View.OnClickListener
 
     @Override
     public void onClick(View v) {
-        String title = memory == null ? "Cheats (sem acesso a memoria)"
-                : memory.locate() ? "Cheats (jogo localizado)" : "Cheats (jogo nao localizado)";
+        int language = Texts.language(this);
+        boolean found = memory != null && memory.locate();
+        String title = "Cheats (" + (found ? Texts.LOCATED : Texts.NOT_LOCATED)[language] + ")";
         new AlertDialog.Builder(this)
                 .setTitle(title)
-                .setMultiChoiceItems(CheatMemory.NAMES, wanted, new DialogInterface.OnMultiChoiceClickListener() {
+                .setMultiChoiceItems(Texts.CHEATS[language], wanted, new DialogInterface.OnMultiChoiceClickListener() {
                     @Override
                     public void onClick(DialogInterface dialog, int which, boolean checked) {
                         wanted[which] = checked;
@@ -73,7 +74,7 @@ public class GameActivity extends NativeActivity implements View.OnClickListener
                         GameActivity.this.run();
                     }
                 })
-                .setPositiveButton("FECHAR", null)
+                .setPositiveButton(Texts.CLOSE[language], null)
                 .show();
     }
 
