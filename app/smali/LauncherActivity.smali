@@ -123,25 +123,6 @@
     invoke-direct {v3, v4, v5}, Landroid/widget/LinearLayout$LayoutParams;-><init>(II)V
     invoke-virtual {v0, v2, v3}, Landroid/widget/LinearLayout;->addView(Landroid/view/View;Landroid/view/ViewGroup$LayoutParams;)V
 
-    # === CHEATS BUTTON (20sp) ===
-    new-instance v2, Landroid/widget/Button;
-    invoke-direct {v2, p0}, Landroid/widget/Button;-><init>(Landroid/content/Context;)V
-    const-string v3, "TRAPACAS"
-    invoke-virtual {v2, v3}, Landroid/widget/Button;->setText(Ljava/lang/CharSequence;)V
-    const/high16 v3, 0x41a00000
-    const/4 v4, 0x0
-    invoke-virtual {v2, v4, v3}, Landroid/widget/Button;->setTextSize(IF)V
-    new-instance v3, Lcom/sekironative/port/LauncherActivity$CheatsClickListener;
-    invoke-direct {v3, p0}, Lcom/sekironative/port/LauncherActivity$CheatsClickListener;-><init>(Lcom/sekironative/port/LauncherActivity;)V
-    invoke-virtual {v2, v3}, Landroid/widget/Button;->setOnClickListener(Landroid/view/View$OnClickListener;)V
-    new-instance v3, Landroid/widget/LinearLayout$LayoutParams;
-    const/4 v4, -0x1
-    const/4 v5, -0x2
-    invoke-direct {v3, v4, v5}, Landroid/widget/LinearLayout$LayoutParams;-><init>(II)V
-    const/16 v4, 0x28
-    iput v4, v3, Landroid/widget/LinearLayout$LayoutParams;->topMargin:I
-    invoke-virtual {v0, v2, v3}, Landroid/widget/LinearLayout;->addView(Landroid/view/View;Landroid/view/ViewGroup$LayoutParams;)V
-
     # Set content view
     invoke-virtual {p0, v0}, Landroid/app/Activity;->setContentView(Landroid/view/View;)V
 

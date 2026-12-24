@@ -16,7 +16,8 @@ The original port was removed from GitHub. This project preserves and improves u
 
 - Translates the entire PC game binary (x86) to ARM64 machine code
 - Wraps it in an Android NativeActivity that interfaces with Vulkan for rendering
-- Adds a custom launcher with folder selection for game files
+- Adds a custom launcher
+- Saves a log to `Documents/SekiroNative`
 - Removes test/debug messages from the original port
 
 ### Requirements
@@ -29,15 +30,14 @@ The original port was removed from GitHub. This project preserves and improves u
 - At least 4GB RAM recommended
 
 **Game files:**
-- You need a copy of **Sekiro: Shadows Die Twice - Game of the Year Edition** (PC version, Steam or other platform)
-- The game files must be placed in `/storage/emulated/0/Sekiro` or selected through the in-app folder picker
+- You need a copy of **Sekiro: Shadows Die Twice - Game of the Year Edition** (Steam version, last update 1.06, `sekiro.exe` of 68,005,144 bytes)
+- The game files must be in `/storage/emulated/0/Sekiro`
 
 ### How to install
 
-1. Download the APK from [Releases](https://github.com/Thiago86/Shadow/releases)
-2. Install the APK on your phone
-3. Copy your PC game files (the full Sekiro game folder) to your phone's internal storage
-4. Open the app, select the game folder, and press PLAY
+1. Build the APK (see below) and install it
+2. Copy your PC game folder to `/storage/emulated/0/Sekiro`
+3. Open the app and press JOGAR
 
 ### Tested device
 
@@ -103,6 +103,7 @@ Shadow/
   app/
     AndroidManifest.xml     - App manifest
     apktool.yml             - apktool config
+    java/                   - Game activity (Java)
     smali/                  - Smali bytecode (Android)
       LauncherActivity.smali
       LauncherActivity$PlayClickListener.smali
@@ -118,6 +119,7 @@ Shadow/
 
 **Prerequisites:**
 - Java JDK 11+
+- dx (`dalvik-exchange`) + `android.jar`
 - [apktool](https://ibotpeaches.github.io/Apktool/) v2.7+
 - Android SDK Build Tools (apksigner)
 - Python 3.6+
@@ -135,12 +137,17 @@ Shadow/
    cp app/AndroidManifest.xml apk_decompiled/
    ```
 
-3. Patch the native library:
+3. Compile the Java code:
+   ```bash
+   ANDROID_JAR=/path/android.jar scripts/compile_java.sh apk_decompiled
+   ```
+
+4. Patch the native library:
    ```bash
    python3 scripts/patch_so.py apk_decompiled/lib/arm64-v8a/libsekiro.so
    ```
 
-4. Build the APK:
+5. Build the APK:
    ```bash
    python3 scripts/build.py apk_decompiled SekiroNative.apk
    ```
@@ -170,7 +177,8 @@ O port original foi removido do GitHub. Este projeto preserva e melhora esse tra
 
 - Traduz todo o binario do jogo de PC (x86) para codigo de maquina ARM64
 - Encapsula em uma NativeActivity Android que usa Vulkan para renderizacao
-- Adiciona um launcher customizado com selecao de pasta dos arquivos do jogo
+- Adiciona um launcher customizado
+- Salva um log em `Documentos/SekiroNative`
 - Remove mensagens de teste/debug do port original
 
 ### Requisitos
@@ -183,15 +191,14 @@ O port original foi removido do GitHub. Este projeto preserva e melhora esse tra
 - Minimo 4GB de RAM recomendado
 
 **Arquivos do jogo:**
-- Voce precisa de uma copia do **Sekiro: Shadows Die Twice - Game of the Year Edition** (versao de PC, Steam ou outra plataforma)
-- Os arquivos do jogo devem ser colocados em `/storage/emulated/0/Sekiro` ou selecionados pelo seletor de pasta do app
+- Voce precisa de uma copia do **Sekiro: Shadows Die Twice - Game of the Year Edition** (versao Steam, ultima atualizacao 1.06, `sekiro.exe` de 68.005.144 bytes)
+- Os arquivos do jogo devem ficar em `/storage/emulated/0/Sekiro`
 
 ### Como instalar
 
-1. Baixe o APK em [Releases](https://github.com/Thiago86/Shadow/releases)
-2. Instale o APK no celular
-3. Copie os arquivos do jogo de PC (a pasta completa do Sekiro) para o armazenamento interno do celular
-4. Abra o app, selecione a pasta do jogo e aperte JOGAR
+1. Compile o APK (veja abaixo) e instale
+2. Copie a pasta do jogo de PC para `/storage/emulated/0/Sekiro`
+3. Abra o app e aperte JOGAR
 
 ### Dispositivo testado
 
@@ -257,6 +264,7 @@ Shadow/
   app/
     AndroidManifest.xml     - Manifesto do app
     apktool.yml             - Configuracao do apktool
+    java/                   - Activity do jogo (Java)
     smali/                  - Codigo smali (bytecode Android)
       LauncherActivity.smali
       LauncherActivity$PlayClickListener.smali
@@ -272,6 +280,7 @@ Shadow/
 
 **Pre-requisitos:**
 - Java JDK 11+
+- dx (`dalvik-exchange`) + `android.jar`
 - [apktool](https://ibotpeaches.github.io/Apktool/) v2.7+
 - Android SDK Build Tools (apksigner)
 - Python 3.6+
@@ -289,12 +298,17 @@ Shadow/
    cp app/AndroidManifest.xml apk_decompiled/
    ```
 
-3. Aplique os patches na biblioteca nativa:
+3. Compile o codigo Java:
+   ```bash
+   ANDROID_JAR=/caminho/android.jar scripts/compile_java.sh apk_decompiled
+   ```
+
+4. Aplique os patches na biblioteca nativa:
    ```bash
    python3 scripts/patch_so.py apk_decompiled/lib/arm64-v8a/libsekiro.so
    ```
 
-4. Compile o APK:
+5. Compile o APK:
    ```bash
    python3 scripts/build.py apk_decompiled SekiroNative.apk
    ```

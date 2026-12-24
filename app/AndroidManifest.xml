@@ -9,7 +9,6 @@
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE"/>
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"/>
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"/>
-    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
     
     <uses-feature android:name="android.hardware.vulkan.version" android:required="true" android:version="0x00401000"/>
     
@@ -41,17 +40,12 @@
         <!-- Original NativeActivity (launched by our launcher) -->
         <activity 
             android:configChanges="density|keyboard|keyboardHidden|navigation|orientation|screenLayout|screenSize|uiMode" 
-            android:exported="true" 
-            android:name="android.app.NativeActivity" 
+            android:exported="false" 
+            android:name="com.sekironative.port.GameActivity" 
             android:screenOrientation="sensorLandscape" 
             android:theme="@android:style/Theme.NoTitleBar.Fullscreen">
             <meta-data android:name="android.app.lib_name" android:value="sekiro"/>
         </activity>
-        
-        <!-- Cheats overlay service -->
-        <service
-            android:name="com.sekironative.port.CheatsOverlayService"
-            android:exported="false"/>
             
     </application>
 </manifest>

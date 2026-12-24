@@ -1,0 +1,97 @@
+package com.sekironative.port;
+
+import android.app.AlertDialog;
+import android.app.NativeActivity;
+import android.content.DialogInterface;
+import android.os.Bundle;
+import android.os.Handler;
+import android.util.Log;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.Button;
+import android.widget.PopupWindow;
+
+import java.io.File;
+import java.io.IOException;
+
+/** The game activity plus a CHEATS button and a log file in Documents. */
+public class GameActivity extends NativeActivity implements View.OnClickListener, Runnable {
+    private static final String TAG = "SekiroCheats";
+    private final boolean[] wanted = new boolean[CheatMemory.NAMES.length];
+    private final Handler handler = new Handler();
+    private CheatMemory memory;
+    private PopupWindow popup;
+    private String lastProblem;
+
+    @Override
+    protected void onCreate(Bundle saved) {
+        startLog();
+        super.onCreate(saved);
+        try {
+            memory = new CheatMemory("/proc/self/mem", "/proc/self/maps");
+        } catch (IOException e) {
+            Log.e(TAG, "sem acesso a memoria", e);
+        }
+    }
+
+    /** logcat writes all the time, so the file survives a crash or a force close. */
+    private void startLog() {
+        try {
+            File dir = new File("/storage/emulated/0/Documents/SekiroNative");
+            dir.mkdirs();
+            String file = new File(dir, "log_" + System.currentTimeMillis() + ".txt").getPath();
+            Runtime.getRuntime().exec(new String[] {"logcat", "-v", "threadtime", "-f", file, "*:V"});
+        } catch (IOException e) {
+            Log.w(TAG, "log nao iniciado", e);
+        }
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean focused) {
+        super.onWindowFocusChanged(focused);
+        if (!focused || popup != null) return;
+        Button button = new Button(this);
+        button.setText("CHEATS");
+        button.setAlpha(0.6f);
+        button.setOnClickListener(this);
+        popup = new PopupWindow(button, -2, -2);
+        popup.showAtLocation(getWindow().getDecorView(), Gravity.TOP | Gravity.CENTER_HORIZONTAL, 0, 0);
+    }
+
+    @Override
+    public void onClick(View v) {
+        String title = memory == null ? "Cheats (sem acesso a memoria)"
+                : memory.locate() ? "Cheats (jogo localizado)" : "Cheats (jogo nao localizado)";
+        new AlertDialog.Builder(this)
+                .setTitle(title)
+                .setMultiChoiceItems(CheatMemory.NAMES, wanted, new DialogInterface.OnMultiChoiceClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which, boolean checked) {
+                        wanted[which] = checked;
+                        Log.i(TAG, CheatMemory.NAMES[which] + (checked ? " ligado" : " desligado"));
+                        handler.removeCallbacks(GameActivity.this);
+                        GameActivity.this.run();
+                    }
+                })
+                .setPositiveButton("FECHAR", null)
+                .show();
+    }
+
+    /** The game can reset these values, so write them again a few times a second. */
+    @Override
+    public void run() {
+        if (memory == null) return;
+        String problem = memory.apply(wanted);
+        if (problem != null && !problem.equals(lastProblem)) Log.w(TAG, problem);
+        if (problem == null && lastProblem != null) Log.i(TAG, "cheats aplicados");
+        lastProblem = problem;
+        handler.postDelayed(this, 250);
+    }
+
+    @Override
+    protected void onDestroy() {
+        handler.removeCallbacks(this);
+        if (popup != null) popup.dismiss();
+        super.onDestroy();
+    }
+}
