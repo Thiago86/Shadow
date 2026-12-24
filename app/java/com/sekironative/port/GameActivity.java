@@ -12,7 +12,9 @@ import android.view.View;
 import android.widget.Button;
 import android.widget.PopupWindow;
 
+import java.io.BufferedReader;
 import java.io.File;
+import java.io.FileReader;
 import java.io.FileWriter;
 import java.io.IOException;
 
@@ -29,7 +31,7 @@ public class GameActivity extends NativeActivity implements View.OnClickListener
     protected void onCreate(Bundle saved) {
         startLog();
         defaultFpsCap();
-        mapEffectsOff();
+        dynamicLightsOff();
         super.onCreate(saved);
         try {
             memory = new CheatMemory("/proc/self/mem", "/proc/self/maps");
@@ -50,22 +52,32 @@ public class GameActivity extends NativeActivity implements View.OnClickListener
     }
 
     /**
-     * The blocky patches look like the map's mist sprites drawn wrong, so MAP EFFECTS starts off.
+     * DYNAMIC LIGHTS draws the blocky patches on Adreno 830, so it starts off.
      * Done once: turning it on again in EDIT, ENGINE OPTIONS is kept.
      */
-    private void mapEffectsOff() {
-        File dir = getExternalFilesDir(null);
-        new File(dir, "gxn_general_layouts").delete(); // the v0.11 test, which did not help
+    private void dynamicLightsOff() {
         SharedPreferences prefs = getSharedPreferences("fixes", MODE_PRIVATE);
-        if (prefs.getBoolean("map_effects_off", false)) return;
+        if (prefs.getBoolean("dynamic_lights_off", false)) return;
+        File file = new File(getExternalFilesDir(null), "engine_flags");
         // the engine's format: one "address type" line for each option that is off
-        try (FileWriter out = new FileWriter(new File(dir, "engine_flags"), true)) {
-            out.write("143b05310 0\n");
+        StringBuilder off = new StringBuilder("10fe9 0\n");
+        try {
+            if (file.exists()) {
+                try (BufferedReader in = new BufferedReader(new FileReader(file))) {
+                    for (String line; (line = in.readLine()) != null; ) {
+                        // 143b05310 is MAP EFFECTS, which v0.13 turned off by mistake
+                        if (!line.equals("10fe9 0") && !line.equals("143b05310 0")) off.append(line).append('\n');
+                    }
+                }
+            }
+            try (FileWriter out = new FileWriter(file)) {
+                out.write(off.toString());
+            }
         } catch (IOException e) {
             Log.w(TAG, "engine_flags nao gravado", e);
             return;
         }
-        prefs.edit().putBoolean("map_effects_off", true).apply();
+        prefs.edit().putBoolean("dynamic_lights_off", true).apply();
     }
 
     /** logcat writes all the time, so the file survives a crash or a force close. */
