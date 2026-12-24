@@ -3,6 +3,7 @@ package com.sekironative.port;
 import android.app.AlertDialog;
 import android.app.NativeActivity;
 import android.content.DialogInterface;
+import android.content.SharedPreferences;
 import android.os.Bundle;
 import android.os.Handler;
 import android.util.Log;
@@ -28,7 +29,7 @@ public class GameActivity extends NativeActivity implements View.OnClickListener
     protected void onCreate(Bundle saved) {
         startLog();
         defaultFpsCap();
-        generalLayouts();
+        mapEffectsOff();
         super.onCreate(saved);
         try {
             memory = new CheatMemory("/proc/self/mem", "/proc/self/maps");
@@ -48,13 +49,23 @@ public class GameActivity extends NativeActivity implements View.OnClickListener
         }
     }
 
-    /** Test against the blocky shading: the engine uses general image layouts while this file exists. */
-    private void generalLayouts() {
-        try {
-            new File(getExternalFilesDir(null), "gxn_general_layouts").createNewFile();
+    /**
+     * The blocky patches look like the map's mist sprites drawn wrong, so MAP EFFECTS starts off.
+     * Done once: turning it on again in EDIT, ENGINE OPTIONS is kept.
+     */
+    private void mapEffectsOff() {
+        File dir = getExternalFilesDir(null);
+        new File(dir, "gxn_general_layouts").delete(); // the v0.11 test, which did not help
+        SharedPreferences prefs = getSharedPreferences("fixes", MODE_PRIVATE);
+        if (prefs.getBoolean("map_effects_off", false)) return;
+        // the engine's format: one "address type" line for each option that is off
+        try (FileWriter out = new FileWriter(new File(dir, "engine_flags"), true)) {
+            out.write("143b05310 0\n");
         } catch (IOException e) {
-            Log.w(TAG, "gxn_general_layouts nao criado", e);
+            Log.w(TAG, "engine_flags nao gravado", e);
+            return;
         }
+        prefs.edit().putBoolean("map_effects_off", true).apply();
     }
 
     /** logcat writes all the time, so the file survives a crash or a force close. */
