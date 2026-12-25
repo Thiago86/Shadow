@@ -81,6 +81,18 @@ def patch_offline(data):
     print('  Steam reports: not logged on')
 
 
+# touch::on_input clears the "controller present" byte on every screen touch (strb wzr, [x0,
+# #0x134]); XInputGetState then answers ERROR_DEVICE_NOT_CONNECTED and the game drops the pad.
+PAD_FORGET = 0x11affdd4
+
+
+def patch_pad(data):
+    at = file_offset(data, PAD_FORGET)
+    old, nop = bytes.fromhex('1fd00439'), bytes.fromhex('1f2003d5')
+    assert data[at:at + 4] in (old, nop), data[at:at + 4].hex()
+    data[at:at + 4] = nop
+
+
 def patch(filepath):
     with open(filepath, 'rb') as f:
         data = bytearray(f.read())
@@ -88,6 +100,8 @@ def patch(filepath):
     print(f"Loaded {filepath}: {len(data)} bytes")
     total = 0
     patch_offline(data)
+    total += 1
+    patch_pad(data)
     total += 1
 
     # Patch functions
