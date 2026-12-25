@@ -10,7 +10,7 @@ import java.util.zip.ZipOutputStream;
 /** Packs the engine's shader dump into one file the user can attach. */
 final class ShaderZip {
     /** Returns how many shaders went into the zip; 0 leaves an older zip alone. */
-    static int pack(File folder, File zip) throws IOException {
+    static synchronized int pack(File folder, File zip) throws IOException {
         File[] files = folder.listFiles();
         if (files == null || files.length == 0) return 0;
         zip.getParentFile().mkdirs();

@@ -11,6 +11,7 @@ import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
 import android.widget.PopupWindow;
+import android.widget.Toast;
 
 import java.io.BufferedReader;
 import java.io.File;
@@ -33,6 +34,7 @@ public class GameActivity extends NativeActivity implements View.OnClickListener
         defaultFpsCap();
         dynamicLightsOff();
         dumpShaders();
+        exportShaders();
         super.onCreate(saved);
         try {
             memory = new CheatMemory("/proc/self/mem", "/proc/self/maps");
@@ -88,6 +90,46 @@ public class GameActivity extends NativeActivity implements View.OnClickListener
         } catch (IOException e) {
             Log.w(TAG, "shaderdump nao criado", e);
         }
+    }
+
+    /** Zips the dump into Documents while the game runs, so nothing has to be closed. */
+    private void exportShaders() {
+        final File folder = new File(getExternalFilesDir(null), "shaders");
+        Thread worker = new Thread(new Runnable() {
+            @Override
+            public void run() {
+                int packed = 0;
+                try {
+                    while (true) {
+                        Thread.sleep(20000);
+                        String[] names = folder.list();
+                        int count = names == null ? 0 : names.length;
+                        Log.i(TAG, "shaders salvos: " + count);
+                        if (count == packed && count > 0) continue;
+                        String message;
+                        try {
+                            packed = ShaderZip.pack(folder,
+                                    new File("/storage/emulated/0/Documents/SekiroNative/shaders.zip"));
+                            message = packed > 0 ? "shaders.zip salvo (" + packed + ")" : "shaders: nenhum ainda";
+                        } catch (IOException e) {
+                            Log.w(TAG, "shaders.zip", e);
+                            message = "shaders.zip: " + e.getMessage();
+                        }
+                        final String text = message;
+                        runOnUiThread(new Runnable() {
+                            @Override
+                            public void run() {
+                                Toast.makeText(GameActivity.this, text, Toast.LENGTH_LONG).show();
+                            }
+                        });
+                    }
+                } catch (InterruptedException e) {
+                    Log.i(TAG, "exportacao encerrada");
+                }
+            }
+        });
+        worker.setDaemon(true);
+        worker.start();
     }
 
     /** logcat writes all the time, so the file survives a crash or a force close. */
