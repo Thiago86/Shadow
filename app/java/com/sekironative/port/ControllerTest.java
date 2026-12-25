@@ -26,8 +26,7 @@ final class ControllerTest {
         for (int id : InputDevice.getDeviceIds()) {
             InputDevice device = InputDevice.getDevice(id);
             if (device == null || (device.getSources() & InputDevice.SOURCE_GAMEPAD) != InputDevice.SOURCE_GAMEPAD) continue;
-            found.append(device.getName()).append(String.format(" (%04x:%04x)\n",
-                    device.getVendorId(), device.getProductId()));
+            found.append(device.getName()).append('\n');
         }
         final String header = HELP[language] + "\n\n" + found;
         final TextView text = new TextView(context) {
