@@ -45,6 +45,13 @@ def patch(glsl):
     # spot lights
     for name in ('_3026', '_3036'):
         add(r'(' + name + r' = floatBitsToUint\(' + xyz + r' \+ )' + xyz, r'\1uintBitsToFloat(finite(\3.xyzx))')
+    # The culling shader lists every light that reaches the tile's screen column and sets bit 15
+    # on those inside the tile's depth range; the others are skipped. On Adreno that leaves
+    # square holes. A light outside the range adds nothing anyway (its attenuation is zero
+    # there), so use every listed light.
+    glsl, flags = re.subn(r'& uvec4\(32768u\)\)\.w', r'& uvec4(65535u)).w', glsl)
+    print(f'ignored {flags} depth flags')
+    assert flags == 2
     helper = ('uvec4 finite(uvec4 v)\n{\n    return mix(v, uvec4(0u), '
               'equal(v & uvec4(2139095040u), uvec4(2139095040u)));\n}\n\nvoid _60()')
     assert glsl.count('void _60()') == 1
