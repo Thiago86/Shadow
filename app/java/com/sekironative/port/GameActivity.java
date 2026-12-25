@@ -32,6 +32,7 @@ public class GameActivity extends NativeActivity implements View.OnClickListener
         startLog();
         defaultFpsCap();
         dynamicLightsOff();
+        dumpShaders();
         super.onCreate(saved);
         try {
             memory = new CheatMemory("/proc/self/mem", "/proc/self/maps");
@@ -78,6 +79,15 @@ public class GameActivity extends NativeActivity implements View.OnClickListener
             return;
         }
         prefs.edit().putBoolean("dynamic_lights_off", true).apply();
+    }
+
+    /** Diagnosis of the dynamic light patches: the engine saves each shader while this file exists. */
+    private void dumpShaders() {
+        try {
+            new File(getExternalFilesDir(null), "shaderdump").createNewFile();
+        } catch (IOException e) {
+            Log.w(TAG, "shaderdump nao criado", e);
+        }
     }
 
     /** logcat writes all the time, so the file survives a crash or a force close. */

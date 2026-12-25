@@ -57,6 +57,7 @@ public class LauncherActivity extends Activity implements SensorEventListener {
     @Override
     protected void onResume() {
         super.onResume();
+        exportShaders();
         status = checkGame();
         screen.invalidate();
         hasBase = false;
@@ -243,5 +244,31 @@ public class LauncherActivity extends Activity implements SensorEventListener {
             else if (folder.contains(x, y)) selectFolder();
             return true;
         }
+    }
+
+    /** Copies the last game's shader dump to Documents, where the user can attach it. */
+    private void exportShaders() {
+        final File folder = new File(getExternalFilesDir(null), "shaders");
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                String message;
+                try {
+                    int count = ShaderZip.pack(folder,
+                            new File("/storage/emulated/0/Documents/SekiroNative/shaders.zip"));
+                    if (count == 0) return;
+                    message = "Documentos/SekiroNative/shaders.zip (" + count + ")";
+                } catch (IOException e) {
+                    message = "shaders.zip: " + e.getMessage();
+                }
+                final String text = message;
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        Toast.makeText(LauncherActivity.this, text, Toast.LENGTH_LONG).show();
+                    }
+                });
+            }
+        }).start();
     }
 }
