@@ -2,6 +2,7 @@
 
     .text
     .global present_entry, create_device_entry, limiter_entry, menu_tail_entry
+    .global wait_entry, capabilities_entry
 
 // in place of "blr x8" in dxgi::Present: x0 queue, x1 VkPresentInfoKHR*, x8 vkQueuePresentKHR
 present_entry:
@@ -32,3 +33,17 @@ limiter_entry:
 menu_tail_entry:
     bl      cap_changed
     b       menu_return
+
+// in place of "bl d3d::immediate_lock" at the start of dxgi::Present: x19 the swap chain
+wait_entry:
+    stp     x29, x30, [sp, #-16]!
+    mov     x0, x19
+    bl      wait_for_window
+    ldp     x29, x30, [sp], #16
+    b       immediate_lock
+
+// in place of "blr x8" in create_vk_swapchain: the function's own arguments, x8 the function
+capabilities_entry:
+    mov     x3, x8
+    mov     x4, x19
+    b       surface_capabilities

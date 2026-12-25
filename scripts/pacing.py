@@ -1,7 +1,7 @@
 """
 Builds native/*.c and native/entry.S and patches them into libsekiro.so: even frame pacing on
 screen, a FRAME-RATE LIMIT that applies without a restart and steps down to what the phone can
-hold, and command buffers that are reused instead of destroyed and created in every frame.
+hold, no drawing in the background, and screen images no larger than the picture.
 
 Needs clang, ld.lld and llvm-objcopy.
 """
@@ -17,11 +17,10 @@ NATIVE = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'native'
 # unused code: the bodies of startup::draw and startup::show_message, patched to a plain return
 CAVES = {'.cave': (0x11b0df10, 0x11b0eb94), '.cave2': (0x11b0d264, 0x11b0df08)}
 CAVE = CAVES['.cave'][0]
-STATE_END = 0x12400000              # the variables start at 0x12361000 (pacing.ld)
+STATE_END = 0x12362000              # the variables start at 0x12361000 (pacing.ld)
 BSS_END = 0x123601a8                # where the engine's own end
 
-SN_LOG, MENU_TAIL = 0x11ad933c, 0x11b0a73c
-POOL_ACQUIRE, POOL_RELEASE = 0x11ac4bc4, 0x11ac51ec
+SN_LOG, MENU_TAIL, IMMEDIATE_LOCK = 0x11ad933c, 0x11b0a73c, 0xa2cbe30
 
 # (address, instruction before, entry point, 'b' or 'bl'); a number stands for a branch to it
 HOOKS = (
@@ -30,13 +29,14 @@ HOOKS = (
     (0x0a536fbc, '81000054', 'limiter_entry', 'b'),           # b.ne in sn_fps_limit
     (0x11b0a5dc, SN_LOG, 'cap_changed', 'bl'),                # in the menu
     (0x11b0ad18, MENU_TAIL, 'menu_tail_entry', 'b'),          # to the menu's shared bl sn_log
-    (0x09f8c470, 'c0023fd6', 'take_buffer', 'bl'),            # blr x22: vkAllocateCommandBuffers
-    (0x09f7b2bc, POOL_RELEASE, 'give_buffers', 'bl'),         # in release_list
+    (0x11a9ffc4, IMMEDIATE_LOCK, 'wait_entry', 'bl'),         # at the start of Present
+    (0x11aa0b84, '00013fd6', 'capabilities_entry', 'bl'),     # blr x8: vkGet...CapabilitiesKHR
 )
 # (address, instruction before, instruction after)
 PATCHES = (
-    (0x09e84bec, POOL_ACQUIRE, '200080d2'),    # ensure_list: a list has no pool (mov x0, #1)
-    (0x09f8c474, '400e0034', 'e0fdff34'),      # begin_segment: take_buffer counts new buffers
+    # ovl::draw: the buttons' texture is as large as the screen's images, not half (asr #1 -> #0)
+    (0x09f897c0, '087d0113', '087d0013'),
+    (0x09f897c8, '297d0113', '297d0013'),
 )
 
 
@@ -59,7 +59,7 @@ def build():
     clang = tool('clang')
     with tempfile.TemporaryDirectory() as work:
         objects = []
-        for source in ('entry.S', 'pacing.c', 'cmdbuf.c'):
+        for source in ('entry.S', 'pacing.c', 'screen.c'):
             objects.append(os.path.join(work, source + '.o'))
             subprocess.run([clang, '--target=aarch64-linux-android29', '-O2', '-ffreestanding',
                             '-fno-pic', '-fno-pie', '-fno-builtin', '-fno-stack-protector',
@@ -123,4 +123,4 @@ def patch(data, file_offset):
     size, = struct.unpack_from('<Q', data, last + 40)
     assert start + size in (BSS_END, STATE_END), hex(start + size)
     struct.pack_into('<Q', data, last + 40, STATE_END - start)
-    print(f'  frame pacing, self-adjusting limit, command buffer reuse ({sum(map(len, code.values()))} bytes of code)')
+    print(f'  frame pacing, self-adjusting limit, background pause, screen images ({sum(map(len, code.values()))} bytes of code)')
