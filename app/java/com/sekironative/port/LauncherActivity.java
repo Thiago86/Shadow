@@ -32,6 +32,7 @@ import java.io.IOException;
 public class LauncherActivity extends Activity implements SensorEventListener {
     private static final int PICK_FOLDER = 100;
     private static final long EXE_SIZE = 68005144L;
+    private static final String[] CONTROLLER = {"TESTAR CONTROLE", "PROBAR MANDO", "TEST CONTROLLER"};
 
     private Screen screen;
     private SensorManager sensors;
@@ -155,6 +156,7 @@ public class LauncherActivity extends Activity implements SensorEventListener {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
         private final Typeface font = Typeface.createFromAsset(getAssets(), "launcher/cinzel.ttf");
         private final RectF play = new RectF(), folder = new RectF();
+        private final RectF controller = new RectF();
         private final RectF[] languages = {new RectF(), new RectF(), new RectF()};
         private final RectF target = new RectF();
 
@@ -225,6 +227,7 @@ public class LauncherActivity extends Activity implements SensorEventListener {
                     new int[] {0x00D9B36A, 0xFFD9B36A, 0x00D9B36A}, null, Shader.TileMode.CLAMP));
             canvas.drawRect(cx - max / 2, h * 0.555f, cx + max / 2, h * 0.558f, paint);
             label(canvas, Texts.FOLDER[language], cx, h * 0.67f, h * 0.062f, max, true, folder);
+            label(canvas, CONTROLLER[language], cx, h * 0.77f, h * 0.045f, max, true, controller);
             label(canvas, status[language], cx, h * 0.88f, h * 0.03f, max, false, target);
         }
 
@@ -241,6 +244,7 @@ public class LauncherActivity extends Activity implements SensorEventListener {
             }
             if (play.contains(x, y)) startActivity(new Intent(LauncherActivity.this, GameActivity.class));
             else if (folder.contains(x, y)) selectFolder();
+            else if (controller.contains(x, y)) ControllerTest.show(LauncherActivity.this);
             return true;
         }
     }
