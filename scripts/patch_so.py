@@ -99,6 +99,26 @@ def patch_pad(data):
     print('  controller reported as connected')
 
 
+# The game tells Android how long each frame's work took (ADPF hint session), and Android sets
+# the CPU clocks from that. dxgi::Present reported the frame time minus every wait of its thread,
+# including waits for the other threads and the GPU, so a slow frame could look like an easy one
+# and get a lower clock. Now only the frame limiter's Sleep is left out (blocked_ns returns that
+# counter alone), and the target asked for is 85% of the frame, to keep some headroom.
+PACING = (
+    (0x11aa1388, '2001088b', 'e00315aa'),  # blocked_ns: add x0, x9, x8 -> mov x0, x21
+    (0x11a9fcc4, '09409952', '09109f52'),  # target: 1e9 / cap -> 850e6 / cap (low half)
+    (0x11a9fccc, '4973a772', '2955a672'),  # (high half)
+)
+
+
+def patch_pacing(data):
+    for address, old, new in PACING:
+        at = file_offset(data, address)
+        assert data[at:at + 4] in (bytes.fromhex(old), bytes.fromhex(new)), data[at:at + 4].hex()
+        data[at:at + 4] = bytes.fromhex(new)
+    print('  frame work reported to Android includes waits; 15% headroom')
+
+
 def patch(filepath):
     with open(filepath, 'rb') as f:
         data = bytearray(f.read())
@@ -108,6 +128,8 @@ def patch(filepath):
     patch_offline(data)
     total += 1
     patch_pad(data)
+    total += 1
+    patch_pacing(data)
     total += 1
 
     # Patch functions

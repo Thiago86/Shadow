@@ -57,6 +57,51 @@ float boundedSpot(float window, vec3 centre, float radius, vec3 p)
 '''
 
 
+def components(statement):
+    """Split '_1 = uvec4(a, b, c, d);' into ('_1', [a, b, c, d])."""
+    target, value = statement.split(' = ', 1)
+    assert value.startswith('uvec4(') and value.endswith(');'), statement
+    parts, depth, part = [], 0, ''
+    for c in value[6:-2]:
+        depth += (c == '(') - (c == ')')
+        if c == ',' and depth == 0:
+            parts.append(part.strip())
+            part = ''
+        else:
+            part += c
+    return target, parts + [part.strip()]
+
+
+def skip_when_dark(glsl, at, window, indent):
+    """Leave the light's loop iteration right after its window came out 0: everything the light
+    would add is multiplied by it. Uses the loop's own "skip this light" statements."""
+    skip = list(re.finditer(r'if \((_\d+)\.(?:wwww\.x|w) == 0u\)\n +\{\n((?: +_\d+ = uvec4\(.*;\n){2,4}) +continue;\n', glsl[:at]))[-1]
+    steps = [line.strip() for line in skip.group(2).splitlines()]
+    # Nothing those statements read may have changed since the top of the iteration.
+    reads, produced, written = set(), set(), set()
+    for step in steps:
+        target, parts = components(step)
+        for c, part in zip('xyzw', parts):
+            if part != f'{target}.{c}':
+                for name, swizzle in re.findall(r'(_\d+)\.([xyzw]+)', part):
+                    reads |= {f'{name}.{x}' for x in swizzle} - produced
+                produced.add(f'{target}.{c}')
+    for statement in re.findall(r'_\d+(?:\.\w+)? = .*;', glsl[skip.end():at]):
+        target = statement.split(' = ', 1)[0]
+        if '.' in target:
+            written |= {f'{target.split(".")[0]}.{x}' for x in target.split('.')[1]}
+        elif statement.split(' = ', 1)[1].startswith('uvec4('):
+            name, parts = components(statement)
+            written |= {f'{name}.{c}' for c, part in zip('xyzw', parts if len(parts) == 4 else [''] * 4)
+                        if part != f'{name}.{c}'}
+        else:
+            written |= {f'{target}.{c}' for c in 'xyzw'}
+    assert reads and not reads & written, (reads, written)
+    body = ''.join(f'{indent}    {step}\n' for step in steps)
+    return (glsl[:at] + f'{indent}if (uintBitsToFloat({window}.w) <= 0.0)\n{indent}{{\n'
+            f'{body}{indent}    continue;\n{indent}}}\n' + glsl[at:])
+
+
 def bound_lights(glsl):
     def vec3(buffer, base, first):
         return 'uintBitsToFloat(uvec3(%s))' % ', '.join(
@@ -74,9 +119,10 @@ def bound_lights(glsl):
                        r'(?:.*\n){3}( +)\2 = uvec4\(\2\.x, \2\.y, \2\.z, floatBitsToUint\(mix.*\)\.w\);\n', glsl)
     assert window
     w, indent = window.group(2), window.group(3)
-    glsl = glsl[:window.end()] + (
-        f'{indent}{w}.w = floatBitsToUint(boundedLight(uintBitsToFloat({w}.w), {vec3(buffer, base, 0)}, '
-        f'uintBitsToFloat({buffer}._m0[{base} + 15u]), {p}));\n') + glsl[window.end():]
+    bounded = (f'{indent}{w}.w = floatBitsToUint(boundedLight(uintBitsToFloat({w}.w), {vec3(buffer, base, 0)}, '
+               f'uintBitsToFloat({buffer}._m0[{base} + 15u]), {p}));\n')
+    glsl = glsl[:window.end()] + bounded + glsl[window.end():]
+    glsl = skip_when_dark(glsl, window.end() + len(bounded), w, indent)
 
     # Spot lights (192 bytes): the sphere the culling shader tests is at offset 144.
     base = re.search(r'uint (_\d+) = \(\(_\d+\.wwww\.x \* 192u\) \+ 0u\) >> 2u;', glsl).group(1)
@@ -87,10 +133,11 @@ def bound_lights(glsl):
     assert window
     at = glsl.index(f'uint {base} = ') + window.end()
     w, indent = window.group(2), window.group(4)
-    glsl = glsl[:at] + (
-        f'{indent}{w}.w = floatBitsToUint(boundedSpot(uintBitsToFloat({w}.w), {vec3(buffer, base, 36)}, '
-        f'uintBitsToFloat({buffer}._m0[{base} + 39u]), {p}));\n') + glsl[at:]
-    print('bounded the point and spot lights')
+    bounded = (f'{indent}{w}.w = floatBitsToUint(boundedSpot(uintBitsToFloat({w}.w), {vec3(buffer, base, 36)}, '
+               f'uintBitsToFloat({buffer}._m0[{base} + 39u]), {p}));\n')
+    glsl = glsl[:at] + bounded + glsl[at:]
+    glsl = skip_when_dark(glsl, at + len(bounded), w, indent)
+    print('bounded the point and spot lights; dark ones are skipped')
     return glsl.replace('void _60()', BOUNDS + 'void _60()')
 
 

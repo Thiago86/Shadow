@@ -11,6 +11,7 @@
 #include <cstring>
 #include <string>
 #include <vector>
+#include <algorithm>
 
 #define CHECK(x) do { VkResult vr_ = (x); if (vr_ != VK_SUCCESS) { \
     fprintf(stderr, "%s:%d: VkResult %d\n", __FILE__, __LINE__, vr_); exit(1); } } while (0)
@@ -316,6 +317,10 @@ int main(int argc, char **argv) {
     CHECK(vkAllocateCommandBuffers(dev, &cai, &c));
     VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
     CHECK(vkBeginCommandBuffer(c, &begin));
+    VkQueryPoolCreateInfo qpci{VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO, nullptr, 0, VK_QUERY_TYPE_TIMESTAMP, 2};
+    VkQueryPool stamps;
+    CHECK(vkCreateQueryPool(dev, &qpci, nullptr, &stamps));
+    vkCmdResetQueryPool(c, stamps, 0, 2);
 
     auto barrier = [&]() {
         VkMemoryBarrier mb{VK_STRUCTURE_TYPE_MEMORY_BARRIER, nullptr, VK_ACCESS_MEMORY_WRITE_BIT,
@@ -349,11 +354,13 @@ int main(int argc, char **argv) {
     rbi.renderArea = sc;
     rbi.clearValueCount = 2;
     rbi.pClearValues = clear;
+    vkCmdWriteTimestamp(c, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, stamps, 0);
     vkCmdBeginRenderPass(c, &rbi, VK_SUBPASS_CONTENTS_INLINE);
     vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, graphics);
     vkCmdBindDescriptorSets(c, VK_PIPELINE_BIND_POINT_GRAPHICS, psPipeLayout, 1, 1, &psSet, 0, nullptr);
     vkCmdDraw(c, 3, 1, 0, 0);
     vkCmdEndRenderPass(c);
+    vkCmdWriteTimestamp(c, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, stamps, 1);
     barrier();
     VkBufferImageCopy copy{};
     copy.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
@@ -367,7 +374,20 @@ int main(int argc, char **argv) {
     si.pCommandBuffers = &c;
     CHECK(vkQueueSubmit(queue, 1, &si, VK_NULL_HANDLE));
     CHECK(vkQueueWaitIdle(queue));
-
+    if (const char *n = getenv("REPEAT")) {
+        // Best of n runs of the lighting draw alone, to compare the cost of two shader versions.
+        VkPhysicalDeviceProperties props;
+        vkGetPhysicalDeviceProperties(phys, &props);
+        double best = 1e30;
+        for (int i = 0; i < atoi(n); i++) {
+            CHECK(vkQueueSubmit(queue, 1, &si, VK_NULL_HANDLE));
+            CHECK(vkQueueWaitIdle(queue));
+            uint64_t t[2];
+            CHECK(vkGetQueryPoolResults(dev, stamps, 0, 2, sizeof t, t, 8, VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WAIT_BIT));
+            best = std::min(best, (t[1] - t[0]) * props.limits.timestampPeriod * 1e-6);
+        }
+        printf("lighting draw, best of %s: %.1f ms\n", n, best);
+    }
     for (int i = 0; i < 2; i++) {
         FILE *f = fopen((dir + (i ? "out1.bin" : "out0.bin")).c_str(), "wb");
         fwrite((i ? out1 : out0).p, 1, W * H * 16, f);

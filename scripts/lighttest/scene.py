@@ -10,6 +10,7 @@ nodepth       the lighting shader (not the culling one) reads depth 0 everywhere
 both          nofalloff and nodepth together
 spotfar       the spot lights' reach is huge, so they never fall off with distance
 badculldepth  the culling shader (not the lighting one) reads a wrong depth everywhere
+crowd         many small point lights scattered over the room (lots of lights per tile)
 """
 import os, sys
 import numpy as np
@@ -91,8 +92,14 @@ def main(out, mode):
     save('t_albedo.bin', rgba(flat(.7, .7, .7)))
     save('t_ao.bin', rgba(flat(1, 1, 1)))
 
-    points = np.zeros((len(LIGHTS), 52), np.float32)
-    for row, (pos, radius, colour) in zip(points, LIGHTS):
+    lights = list(LIGHTS)
+    if mode == 'crowd':
+        rng = np.random.default_rng(1)
+        for _ in range(60):
+            lights.append(((rng.uniform(-5, 5), rng.uniform(.1, 2.5), rng.uniform(3, 13.5)),
+                           rng.uniform(.5, 2.5), tuple(rng.uniform(.1, 1, 3))))
+    points = np.zeros((len(lights), 52), np.float32)
+    for row, (pos, radius, colour) in zip(points, lights):
         row[0:3] = to_view(pos)
         row[3] = 0 if mode in ('nofalloff', 'noradiusterm', 'both') else 1 / radius ** 2
         row[4:7] = np.array(colour) * .5
@@ -112,7 +119,7 @@ def main(out, mode):
     cs[2], cs[3] = (0, 0, 0, 1), zrow3
     cs[7] = (W, H, 1 / W, 1 / H)
     cs[13][0], cs[14][1] = P00, P11
-    cs[17] = [u(len(LIGHTS)), 0, u(len(SPOTS)), u(100000)]
+    cs[17] = [u(len(lights)), 0, u(len(SPOTS)), u(100000)]
     cs[18] = (NEAR, FAR, 1.0, 0.0)
     cs[19] = [u(32), u(2), 0, 0]
     save('cs_cb0.bin', cs)
