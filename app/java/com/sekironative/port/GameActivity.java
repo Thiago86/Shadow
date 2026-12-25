@@ -89,6 +89,15 @@ public class GameActivity extends NativeActivity implements View.OnClickListener
                 "vk_no_suballoc", "no_volumes", "no_compute", "skip_shaders_gxn"}) {
             new File(dir, name).delete();
         }
+        // Square light patches: the engine's memory shortcuts (buffers updated in place, merged
+        // passes, dynamic constant buffers) are turned off. Nothing is removed from the picture.
+        for (String name : new String[] {"gxn_no_inplace", "gxn_no_merge", "gxn_no_dyn"}) {
+            try {
+                new File(dir, name).createNewFile();
+            } catch (IOException e) {
+                Log.w(TAG, "switch " + name, e);
+            }
+        }
     }
 
     /** logcat writes all the time, so the file survives a crash or a force close. */
