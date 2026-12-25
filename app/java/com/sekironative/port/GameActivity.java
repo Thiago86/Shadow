@@ -14,9 +14,13 @@ import android.widget.PopupWindow;
 
 import java.io.BufferedReader;
 import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import java.io.FileReader;
 import java.io.FileWriter;
 import java.io.IOException;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 
 /** The game activity plus a CHEATS button and a log file in Documents. */
 public class GameActivity extends NativeActivity implements View.OnClickListener, Runnable {
@@ -34,6 +38,7 @@ public class GameActivity extends NativeActivity implements View.OnClickListener
         defaultFpsCap();
         dynamicLightsOff();
         testSwitches();
+        exportShaderCache();
         super.onCreate(saved);
         hunt = new ShaderHunt(this);
         try {
@@ -90,6 +95,46 @@ public class GameActivity extends NativeActivity implements View.OnClickListener
                 "vk_no_suballoc", "no_volumes", "no_compute"}) {
             new File(dir, name).delete();
         }
+    }
+
+    /**
+     * Diagnosis of the light patches: copies the engine's translated shaders, which live in the
+     * app's private folder, to Documents so they can be sent for analysis.
+     */
+    private void exportShaderCache() {
+        final File cache = new File(getFilesDir(), "shader_cache.bin");
+        Thread thread = new Thread(new Runnable() {
+            @Override
+            public void run() {
+                File zip = new File("/storage/emulated/0/Documents/SekiroNative/shader_cache.zip");
+                long copied = -1;
+                while (true) {
+                    try {
+                        Thread.sleep(15000);
+                    } catch (InterruptedException e) {
+                        return;
+                    }
+                    long length = cache.length();
+                    if (length == 0 || length == copied) continue;
+                    File temp = new File(zip.getPath() + ".tmp");
+                    try (FileInputStream in = new FileInputStream(cache);
+                            ZipOutputStream out = new ZipOutputStream(new FileOutputStream(temp))) {
+                        out.putNextEntry(new ZipEntry(cache.getName()));
+                        byte[] buffer = new byte[65536];
+                        for (int n; (n = in.read(buffer)) > 0; ) out.write(buffer, 0, n);
+                    } catch (IOException e) {
+                        Log.w(TAG, "shaders nao copiados", e);
+                        continue;
+                    }
+                    if (temp.renameTo(zip)) {
+                        copied = length;
+                        Log.i(TAG, "shader_cache.zip salvo: " + length + " bytes");
+                    }
+                }
+            }
+        });
+        thread.setDaemon(true);
+        thread.start();
     }
 
     /** logcat writes all the time, so the file survives a crash or a force close. */
