@@ -19,3 +19,4 @@ Thumbs.db
 .vscode/
 app/assets/launcher/*.jpg
 app/assets/launcher/*.png
+__pycache__/
