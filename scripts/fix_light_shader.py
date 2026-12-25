@@ -91,6 +91,10 @@ def main(cache, out, mode=''):
         subprocess.check_call(['spirv-val', b])
         os.makedirs(os.path.dirname(out), exist_ok=True)
         open(out, 'wb').write(open(b, 'rb').read())
+    # LightFix also wants the culling shader: the original one, which undoes test builds.
+    global HASH
+    HASH = 0x33b1cc41b147ba79
+    open(os.path.join(os.path.dirname(out), 'cull.spv'), 'wb').write(spirv_of(cache))
 
 if __name__ == '__main__':
     main(*sys.argv[1:4])
