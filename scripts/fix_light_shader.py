@@ -2,10 +2,12 @@
 """
 Build the fixed deferred-light pixel shader from the player's own shader_cache.bin.
 
-One light that evaluates to NaN/Inf makes the shader output zero for every light on that pixel,
-which shows as square patches (the light lists are per screen tile). The fix drops only the bad
-value of the bad light. The output is derived from game data: it goes into the APK assets and
-is never committed.
+Every light is made to end inside the sphere the culling shader used to choose its screen tiles.
+The game lists lights per 32x32 tile; a light that is still bright at the edge of those tiles
+(its own fall-off terms missing or wrong) shows as flat coloured squares. scripts/lighttest
+reproduces that with the game's shaders on a CPU Vulkan driver. A light that evaluates to NaN/Inf
+is also dropped on its own instead of blacking out the pixel. The output is derived from game
+data: it goes into the APK assets and is never committed.
 
     fix_light_shader.py shader_cache.bin apk_extracted/assets/fix/light.spv
 Needs spirv-cross, glslangValidator and spirv-val.
@@ -24,6 +26,73 @@ def spirv_of(cache):
     spv = d[end - 4 * words:end]
     assert spv[:4] == struct.pack('<I', 0x07230203)
     return spv
+
+# A light may not reach past the sphere (centre, radius) its tiles were chosen from. "within" bounds
+# it in 3D; "edge" fades it out at the sphere's outline on screen, which holds even if the
+# pixel's depth is wrong. Both leave a correctly lit pixel as it was, except at the very rim.
+BOUNDS = '''float outline(vec3 centre, float radius2, vec3 p, float sharpness)
+{
+    vec3 ray = normalize(p);
+    float along = max(dot(centre, ray), 0.0);
+    float across2 = max(dot(centre, centre) - along * along, 0.0);
+    return clamp(sharpness * (1.0 - across2 / radius2), 0.0, 1.0);
+}
+
+float boundedLight(float window, vec3 centre, float radius, vec3 p)
+{
+    float radius2 = radius * radius;
+    if (!(radius2 > 0.0) || !(dot(p, p) > 0.0)) return window;
+    vec3 away = centre - p;
+    float within = clamp(1.0 - dot(away, away) / radius2, 0.0, 1.0);
+    return min(window, within) * outline(centre, radius2, p, 4.0);
+}
+
+float boundedSpot(float window, vec3 centre, float radius, vec3 p)
+{
+    float radius2 = radius * radius;
+    if (!(radius2 > 0.0) || !(dot(p, p) > 0.0)) return window;
+    return window * outline(centre, radius2, p, 8.0);
+}
+
+'''
+
+
+def bound_lights(glsl):
+    def vec3(buffer, base, first):
+        return 'uintBitsToFloat(uvec3(%s))' % ', '.join(
+            f'{buffer}._m0[{base} + {first + i}u]' for i in range(3))
+
+    # The view-space position of the pixel: the vector both light loops subtract the lights from.
+    position = re.search(r'floatBitsToUint\(\(-uintBitsToFloat\((_\d+)\.xyzx\)\) \+ uintBitsToFloat\(_\d+\.xyzx\)\);', glsl)
+    assert position
+    p = f'uintBitsToFloat({position.group(1)}.xyz)'
+
+    # Point lights (208 bytes): position at 0, culling radius at 60.
+    base = re.search(r'uint (_\d+) = \(\(_\d+\.wwww\.x \* 208u\) \+ 0u\) >> 2u;', glsl).group(1)
+    buffer = re.search(r'uvec4\((_\d+)\._m0\[%s\]' % base, glsl).group(1)
+    window = re.search(r'vec4 (_\d+) = \(\(-uintBitsToFloat\((_\d+)\.wwww\)\) \* uintBitsToFloat\(_\d+\.wwww\)\) \+ uintBitsToFloat\(uvec4\(1065353216u\)\);\n'
+                       r'(?:.*\n){3}( +)\2 = uvec4\(\2\.x, \2\.y, \2\.z, floatBitsToUint\(mix.*\)\.w\);\n', glsl)
+    assert window
+    w, indent = window.group(2), window.group(3)
+    glsl = glsl[:window.end()] + (
+        f'{indent}{w}.w = floatBitsToUint(boundedLight(uintBitsToFloat({w}.w), {vec3(buffer, base, 0)}, '
+        f'uintBitsToFloat({buffer}._m0[{base} + 15u]), {p}));\n') + glsl[window.end():]
+
+    # Spot lights (192 bytes): the sphere the culling shader tests is at offset 144.
+    base = re.search(r'uint (_\d+) = \(\(_\d+\.wwww\.x \* 192u\) \+ 0u\) >> 2u;', glsl).group(1)
+    buffer = re.search(r'uvec4\((_\d+)\._m0\[%s\]' % base, glsl).group(1)
+    window = re.search(r'vec4 (_\d+) = uintBitsToFloat\((_\d+)\.wwww\);\n +vec4 (_\d+) = uintBitsToFloat\(uvec4\(0u\)\);\n'
+                       r'( +)\2 = uvec4\(\2\.x, \2\.y, \2\.z, floatBitsToUint\(mix\(mix\(max\(\1, \3\).*\n',
+                       glsl[glsl.index(f'uint {base} = '):])
+    assert window
+    at = glsl.index(f'uint {base} = ') + window.end()
+    w, indent = window.group(2), window.group(4)
+    glsl = glsl[:at] + (
+        f'{indent}{w}.w = floatBitsToUint(boundedSpot(uintBitsToFloat({w}.w), {vec3(buffer, base, 36)}, '
+        f'uintBitsToFloat({buffer}._m0[{base} + 39u]), {p}));\n') + glsl[at:]
+    print('bounded the point and spot lights')
+    return glsl.replace('void _60()', BOUNDS + 'void _60()')
+
 
 def patch(glsl):
     # log2(0) is -inf, and -inf * 0 is NaN.
@@ -45,13 +114,17 @@ def patch(glsl):
     # spot lights
     for name in ('_3026', '_3036'):
         add(r'(' + name + r' = floatBitsToUint\(' + xyz + r' \+ )' + xyz, r'\1uintBitsToFloat(finite(\3.xyzx))')
-    # The culling shader lists every light that reaches the tile's screen column and sets bit 15
-    # on those inside the tile's depth range; the others are skipped. On Adreno that leaves
-    # square holes. A light outside the range adds nothing anyway (its attenuation is zero
-    # there), so use every listed light.
+    # The culling shader lists every light that reaches the tile's screen column, sets bit 15 on
+    # those inside the tile's depth range and counts them; the pixel shader skips the others, and
+    # the whole tile when that count is 0. A wrong depth range therefore leaves square holes. A
+    # light outside the range adds nothing anyway (it is bounded below), so use every listed
+    # light: read the count of listed lights (offset 4) for the tile test, not the marked (8).
+    glsl, counts = re.subn(r'\* 12u\) \+ 8u\) >> 2u;', '* 12u) + 4u) >> 2u;', glsl)
+    assert counts == 1
     glsl, flags = re.subn(r'& uvec4\(32768u\)\)\.w', r'& uvec4(65535u)).w', glsl)
     print(f'ignored {flags} depth flags')
     assert flags == 2
+    glsl = bound_lights(glsl)
     helper = ('uvec4 finite(uvec4 v)\n{\n    return mix(v, uvec4(0u), '
               'equal(v & uvec4(2139095040u), uvec4(2139095040u)));\n}\n\nvoid _60()')
     assert glsl.count('void _60()') == 1

@@ -84,13 +84,19 @@ def patch_offline(data):
 # touch::on_input clears the "controller present" byte on every screen touch (strb wzr, [x0,
 # #0x134]); XInputGetState then answers ERROR_DEVICE_NOT_CONNECTED and the game drops the pad.
 PAD_FORGET = 0x11affdd4
+# The same answer was given from boot until the first pad button or stick (cmp w8, #1; b.ne).
+# The game looks for its pad while it starts, so report the controller as connected from the
+# start; with nothing pressed it sends no input.
+PAD_UNSEEN = 0x11acc048
 
 
 def patch_pad(data):
-    at = file_offset(data, PAD_FORGET)
-    old, nop = bytes.fromhex('1fd00439'), bytes.fromhex('1f2003d5')
-    assert data[at:at + 4] in (old, nop), data[at:at + 4].hex()
-    data[at:at + 4] = nop
+    nop = bytes.fromhex('1f2003d5')
+    for address, old in ((PAD_FORGET, '1fd00439'), (PAD_UNSEEN, '21feff54')):
+        at = file_offset(data, address)
+        assert data[at:at + 4] in (bytes.fromhex(old), nop), data[at:at + 4].hex()
+        data[at:at + 4] = nop
+    print('  controller reported as connected')
 
 
 def patch(filepath):
