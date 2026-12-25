@@ -15,6 +15,8 @@ This patches the ARM64 native library to:
 import struct
 import sys
 
+import pacing
+
 ARM64_RET = struct.pack('<I', 0xd65f03c0)        # ret
 ARM64_MOV_W0_0 = struct.pack('<I', 0x52800000)    # mov w0, #0
 
@@ -158,6 +160,10 @@ def patch(filepath):
             data[off:off + length] = b'\x00' * length
             total += 1
     print(f"  Nulled {len(STRINGS_TO_NULL)} text strings")
+
+    # New code goes into startup::draw, patched to a plain return above
+    pacing.patch(data, file_offset)
+    total += 1
 
     with open(filepath, 'wb') as f:
         f.write(data)
