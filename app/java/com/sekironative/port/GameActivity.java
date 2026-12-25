@@ -86,17 +86,9 @@ public class GameActivity extends NativeActivity implements View.OnClickListener
     private void testSwitches() {
         File dir = getExternalFilesDir(null);
         for (String name : new String[] {"no_robust", "no_robust2", "vk_no_defer", "vk_no_reuse",
-                "vk_no_suballoc", "no_volumes", "no_compute", "skip_shaders_gxn"}) {
+                "vk_no_suballoc", "no_volumes", "no_compute", "skip_shaders_gxn",
+                "gxn_no_inplace", "gxn_no_merge", "gxn_no_dyn"}) {
             new File(dir, name).delete();
-        }
-        // Square light patches: the engine's memory shortcuts (buffers updated in place, merged
-        // passes, dynamic constant buffers) are turned off. Nothing is removed from the picture.
-        for (String name : new String[] {"gxn_no_inplace", "gxn_no_merge", "gxn_no_dyn"}) {
-            try {
-                new File(dir, name).createNewFile();
-            } catch (IOException e) {
-                Log.w(TAG, "switch " + name, e);
-            }
         }
     }
 
