@@ -5,6 +5,8 @@
  *   (VkPresentTimesInfoGOOGLE), instead of whenever it happens to be ready.
  * - The times the frames really reached the screen are logged every 600 frames.
  * - A new FRAME-RATE LIMIT from the menu applies at once.
+ * - The limit is the most the game aims for: while the phone can't hold it, the game runs at an
+ *   even 60 or 30 instead of going flat out, which only heats the phone until it slows down.
  */
 #include <stdint.h>
 
@@ -12,7 +14,7 @@ typedef struct { long sec, nsec; } Time;
 extern int clock_gettime(int clock, Time *time);
 extern void *dlsym(void *handle, const char *name);
 extern void sn_log(const char *format, ...);
-extern void threads_frame(void);             /* threads.c */
+extern int64_t frame_sleep(void);           /* ns this thread slept in the frame limiter so far */
 
 /* variables of libsekiro.so, placed by pacing.ld */
 extern float sn_fps_target;                 /* seconds per frame, 0 until the limiter ran */
@@ -48,8 +50,11 @@ static int (*past_timing)(void *, uint64_t, uint32_t *, PastTiming *);
 static PresentTime present_time;
 static PresentTimesInfo times_info;
 static uint64_t next_slot, last_present, last_shown;
-static int64_t average;
+static int64_t average, busy, slept;        /* ns a frame: interval, and interval - sleep */
 static uint32_t present_id, last_shown_id, shown[6], shown_count, missed, hint_ns;
+
+static int wanted, holding;                 /* the menu's limit, and the one in force */
+static uint32_t slow, easy, patience, since;
 
 /* The value the limiter hook in entry.S last wrote, so a later limit can replace it. */
 uint32_t limiter_written;
@@ -83,15 +88,60 @@ static uint64_t now_ns(void)
     return (uint64_t)time.sec * 1000000000u + time.nsec;
 }
 
+#define PATIENCE 120                        /* easy frames before a higher limit is tried */
+
+static void aim(int cap)
+{
+    holding = cap;
+    sn_fps_target = 1.0f / cap;
+    hint_ns = 850000000u / cap;             /* Android's CPU scheduler: finish in 85% of it */
+    slow = easy = since = 0;
+}
+
+/* Lowers the limit in force when the phone can't hold it, raises it when there is time to spare.
+ * Going up is a guess, so each failed try makes the next one wait longer. */
+static void adapt(uint64_t passed)
+{
+    int64_t sleep = frame_sleep(), work = (int64_t)passed - (sleep - slept);
+    slept = sleep;
+    if (!(sn_fps_target > 0)) return;       /* the limiter has not run yet */
+    if (!wanted) {
+        wanted = holding = (int)(1.0f / sn_fps_target + 0.5f);
+        patience = PATIENCE;
+    }
+    if (passed > 250000000u) {              /* a load or a pause says nothing */
+        slow = easy = 0;
+        return;
+    }
+    busy += (work - busy) / 32;
+    if (++since == 3600 && holding == wanted) patience = PATIENCE;
+    int64_t period = 1000000000 / holding;
+    int up = holding < 60 && wanted > 60 ? 60 : wanted;
+    slow = holding > 30 && average > period * 5 / 4 ? slow + 1 : 0;
+    easy = holding < wanted && busy < 750000000 / up ? easy + 1 : 0;
+    if (slow >= 45) {
+        int down = holding > 60 ? 60 : 30;
+        sn_log("pacing: %d FPS not held (%d ms a frame), now an even %d", holding,
+               (int)(average / 1000000), down);
+        if (since < 1200) patience = patience < 900 ? patience * 4 : 3600;
+        aim(down);
+    } else if (easy >= patience) {
+        sn_log("pacing: %d ms of work a frame, trying %d FPS", (int)(busy / 1000000), up);
+        aim(up);
+    }
+}
+
 /* When the frame being presented should appear on screen. */
-static uint64_t slot(uint64_t period)
+static uint64_t slot(void)
 {
     uint64_t now = now_ns(), passed = now - last_present;
     last_present = now;
     if (passed > 500000000u)                /* first frame, or back from a pause */
-        average = period;
+        average = sn_fps_target > 0 ? (int64_t)(sn_fps_target * 1e9f) : 0;
     else
         average += ((int64_t)passed - average) / 16;
+    adapt(passed);
+    uint64_t period = sn_fps_target > 0 ? (uint64_t)(sn_fps_target * 1e9f) : 0;
     if (!period || average > (int64_t)(period + period / 5)) {
         next_slot = 0;                      /* the phone can't keep up: hold nothing back */
         return AS_SOON_AS_READY;
@@ -137,9 +187,8 @@ int present(void *queue, PresentInfo *info, int (*call)(void *, const PresentInf
     const void *next = info->pNext;
     int single = info->swapchainCount == 1;
     if (single) {
-        float seconds = sn_fps_target;
         present_time.presentID = ++present_id;
-        present_time.desired = slot(seconds > 0 ? (uint64_t)(seconds * 1e9f) : 0);
+        present_time.desired = slot();
         times_info.sType = PRESENT_TIMES_INFO_GOOGLE;
         times_info.pNext = next;
         times_info.count = 1;
@@ -154,7 +203,6 @@ int present(void *queue, PresentInfo *info, int (*call)(void *, const PresentInf
         if (update && sn_hint_session) update(sn_hint_session, hint_ns);
         hint_ns = 0;
     }
-    threads_frame();
     return result;
 }
 
@@ -167,8 +215,8 @@ void cap_changed(const char *format, int cap)
     }
     if (cap < 30) cap = 30;                 /* the limits sn_fps_limit applies */
     if (cap > 240) cap = 240;
-    sn_fps_target = 1.0f / cap;
-    sn_fps_cap_applied = cap;
-    hint_ns = 850000000u / cap;
+    sn_fps_cap_applied = wanted = cap;
+    patience = PATIENCE;
+    aim(cap);
     sn_log("touch: frame-rate limit %d (applied now)", cap);
 }

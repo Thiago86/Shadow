@@ -26,6 +26,7 @@ public class GameActivity extends NativeActivity implements View.OnClickListener
     private CheatMemory memory;
     private PopupWindow popup;
     private String lastProblem;
+    private PerfLog perfLog;
 
     @Override
     protected void onCreate(Bundle saved) {
@@ -40,6 +41,8 @@ public class GameActivity extends NativeActivity implements View.OnClickListener
         } catch (IOException e) {
             Log.e(TAG, "sem acesso a memoria", e);
         }
+        perfLog = new PerfLog(getApplicationContext());
+        perfLog.start();
     }
 
     /** First run: 60 FPS, the PC game's own limit (the engine's default is 120). A later choice is kept. */
@@ -150,6 +153,7 @@ public class GameActivity extends NativeActivity implements View.OnClickListener
     @Override
     protected void onDestroy() {
         handler.removeCallbacks(this);
+        perfLog.interrupt();
         if (popup != null) popup.dismiss();
         super.onDestroy();
     }

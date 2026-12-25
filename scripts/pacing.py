@@ -1,7 +1,7 @@
 """
-Builds native/pacing.c, native/threads.c and native/entry.S and patches them into libsekiro.so:
-even frame pacing on screen, a FRAME-RATE LIMIT that applies without a restart, and every
-frame thread in Android's performance hint, with their times in the log.
+Builds native/*.c and native/entry.S and patches them into libsekiro.so: even frame pacing on
+screen, a FRAME-RATE LIMIT that applies without a restart and steps down to what the phone can
+hold, and command buffers that are reused instead of destroyed and created in every frame.
 
 Needs clang, ld.lld and llvm-objcopy.
 """
@@ -14,22 +14,30 @@ import tempfile
 
 NATIVE = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'native')
 
-# unused code: the body of startup::draw, and Canvas::text that only it called
-CAVES = {'.cave': (0x11b0df10, 0x11b0eb94), '.cave2': (0x11b0ec18, 0x11b0ef40)}
+# unused code: the bodies of startup::draw and startup::show_message, patched to a plain return
+CAVES = {'.cave': (0x11b0df10, 0x11b0eb94), '.cave2': (0x11b0d264, 0x11b0df08)}
 CAVE = CAVES['.cave'][0]
-STATE_END = 0x12362000              # the variables are at 0x12361000 (pacing.ld)
+STATE_END = 0x12400000              # the variables start at 0x12361000 (pacing.ld)
+BSS_END = 0x123601a8                # where the engine's own end
 
-# (address, instruction before, entry point, 'b' or 'bl')
+SN_LOG, MENU_TAIL = 0x11ad933c, 0x11b0a73c
+POOL_ACQUIRE, POOL_RELEASE = 0x11ac4bc4, 0x11ac51ec
+
+# (address, instruction before, entry point, 'b' or 'bl'); a number stands for a branch to it
 HOOKS = (
     (0x11aa040c, '00013fd6', 'present_entry', 'bl'),          # blr x8: vkQueuePresentKHR
     (0x11aaea88, '00013fd6', 'create_device_entry', 'bl'),    # blr x8: vkCreateDevice
     (0x0a536fbc, '81000054', 'limiter_entry', 'b'),           # b.ne in sn_fps_limit
-    (0x11b0a5dc, None, 'cap_changed', 'bl'),                  # bl sn_log in the menu
-    (0x11b0ad18, None, 'menu_tail_entry', 'b'),               # b to the menu's shared bl sn_log
-    (0x11af1680, None, 'thread_named', 'bl'),                 # bl sn_log when a thread is named
+    (0x11b0a5dc, SN_LOG, 'cap_changed', 'bl'),                # in the menu
+    (0x11b0ad18, MENU_TAIL, 'menu_tail_entry', 'b'),          # to the menu's shared bl sn_log
+    (0x09f8c470, 'c0023fd6', 'take_buffer', 'bl'),            # blr x22: vkAllocateCommandBuffers
+    (0x09f7b2bc, POOL_RELEASE, 'give_buffers', 'bl'),         # in release_list
 )
-SN_LOG = 0x11ad933c
-MENU_TAIL = 0x11b0a73c
+# (address, instruction before, instruction after)
+PATCHES = (
+    (0x09e84bec, POOL_ACQUIRE, '200080d2'),    # ensure_list: a list has no pool (mov x0, #1)
+    (0x09f8c474, '400e0034', 'e0fdff34'),      # begin_segment: take_buffer counts new buffers
+)
 
 
 def branch(at, to, link):
@@ -51,7 +59,7 @@ def build():
     clang = tool('clang')
     with tempfile.TemporaryDirectory() as work:
         objects = []
-        for source in ('entry.S', 'pacing.c', 'threads.c'):
+        for source in ('entry.S', 'pacing.c', 'cmdbuf.c'):
             objects.append(os.path.join(work, source + '.o'))
             subprocess.run([clang, '--target=aarch64-linux-android29', '-O2', '-ffreestanding',
                             '-fno-pic', '-fno-pie', '-fno-builtin', '-fno-stack-protector',
@@ -85,15 +93,17 @@ def build():
 def patch(data, file_offset):
     code, symbols = build()
 
-    ret = file_offset(data, CAVE - 8)
-    assert data[ret:ret + 4] == struct.pack('<I', 0xd65f03c0), 'startup::draw must be a plain return'
-
-    for address, before, name, kind in HOOKS:
+    for address in (0x11b0df08, 0x11b0d260):
         at = file_offset(data, address)
-        new = branch(address, symbols[name], kind == 'bl')
-        if before is None:
-            before = branch(address, SN_LOG if kind == 'bl' else MENU_TAIL, kind == 'bl').hex()
-        assert data[at:at + 4] in (bytes.fromhex(before), new), (hex(address), data[at:at + 4].hex())
+        assert data[at:at + 4] == struct.pack('<I', 0xd65f03c0), 'startup screens must be a plain return'
+
+    changes = [(address, before, branch(address, symbols[name], kind == 'bl'), kind == 'bl')
+               for address, before, name, kind in HOOKS]
+    changes += [(address, before, bytes.fromhex(after), True) for address, before, after in PATCHES]
+    for address, before, new, link in changes:
+        at = file_offset(data, address)
+        old = bytes.fromhex(before) if isinstance(before, str) else branch(address, before, link)
+        assert data[at:at + 4] in (old, new), (hex(address), data[at:at + 4].hex())
         data[at:at + 4] = new
 
     for section, (start, end) in CAVES.items():
@@ -111,6 +121,6 @@ def patch(data, file_offset):
     last = loads[-1]
     start, = struct.unpack_from('<Q', data, last + 16)
     size, = struct.unpack_from('<Q', data, last + 40)
-    assert start + size in (0x123601a8, STATE_END), hex(start + size)
+    assert start + size in (BSS_END, STATE_END), hex(start + size)
     struct.pack_into('<Q', data, last + 40, STATE_END - start)
-    print(f'  frame pacing, live frame-rate limit, frame threads hint ({sum(map(len, code.values()))} bytes of code)')
+    print(f'  frame pacing, self-adjusting limit, command buffer reuse ({sum(map(len, code.values()))} bytes of code)')

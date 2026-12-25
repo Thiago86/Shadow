@@ -38,6 +38,22 @@ BOUNDS = '''float outline(vec3 centre, float radius2, vec3 p, float sharpness)
     return clamp(sharpness * (1.0 - across2 / radius2), 0.0, 1.0);
 }
 
+// Whether boundedLight / boundedSpot below come out 0 for this pixel: tested first, from only the
+// light's position and radius, so a light that can't reach the pixel costs almost nothing.
+bool pointMisses(vec3 centre, float radius, vec3 p)
+{
+    float radius2 = radius * radius;
+    vec3 away = centre - p;
+    return radius2 > 0.0 && dot(p, p) > 0.0 && dot(away, away) >= radius2;
+}
+
+bool spotMisses(vec3 centre, float radius, vec3 p)
+{
+    float radius2 = radius * radius;
+    float along = max(dot(centre, normalize(p)), 0.0);
+    return radius2 > 0.0 && dot(p, p) > 0.0 && max(dot(centre, centre) - along * along, 0.0) >= radius2;
+}
+
 float boundedLight(float window, vec3 centre, float radius, vec3 p)
 {
     float radius2 = radius * radius;
@@ -72,9 +88,9 @@ def components(statement):
     return target, parts + [part.strip()]
 
 
-def skip_when_dark(glsl, at, window, indent):
-    """Leave the light's loop iteration right after its window came out 0: everything the light
-    would add is multiplied by it. Uses the loop's own "skip this light" statements."""
+def skip_if(glsl, at, condition, indent):
+    """Leave the light's loop iteration at `at` when `condition` holds, for a light that adds
+    nothing to the pixel. Uses the loop's own "skip this light" statements."""
     skip = list(re.finditer(r'if \((_\d+)\.(?:wwww\.x|w) == 0u\)\n +\{\n((?: +_\d+ = uvec4\(.*;\n){2,4}) +continue;\n', glsl[:at]))[-1]
     steps = [line.strip() for line in skip.group(2).splitlines()]
     # Nothing those statements read may have changed since the top of the iteration.
@@ -98,7 +114,7 @@ def skip_when_dark(glsl, at, window, indent):
             written |= {f'{target}.{c}' for c in 'xyzw'}
     assert reads and not reads & written, (reads, written)
     body = ''.join(f'{indent}    {step}\n' for step in steps)
-    return (glsl[:at] + f'{indent}if (uintBitsToFloat({window}.w) <= 0.0)\n{indent}{{\n'
+    return (glsl[:at] + f'{indent}if ({condition})\n{indent}{{\n'
             f'{body}{indent}    continue;\n{indent}}}\n' + glsl[at:])
 
 
@@ -122,7 +138,10 @@ def bound_lights(glsl):
     bounded = (f'{indent}{w}.w = floatBitsToUint(boundedLight(uintBitsToFloat({w}.w), {vec3(buffer, base, 0)}, '
                f'uintBitsToFloat({buffer}._m0[{base} + 15u]), {p}));\n')
     glsl = glsl[:window.end()] + bounded + glsl[window.end():]
-    glsl = skip_when_dark(glsl, window.end() + len(bounded), w, indent)
+    glsl = skip_if(glsl, window.end() + len(bounded), f'uintBitsToFloat({w}.w) <= 0.0', indent)
+    first = re.search(r'uint %s = .*\n' % base, glsl).end()
+    glsl = skip_if(glsl, first, f'pointMisses({vec3(buffer, base, 0)}, '
+                   f'uintBitsToFloat({buffer}._m0[{base} + 15u]), {p})', indent)
 
     # Spot lights (192 bytes): the sphere the culling shader tests is at offset 144.
     base = re.search(r'uint (_\d+) = \(\(_\d+\.wwww\.x \* 192u\) \+ 0u\) >> 2u;', glsl).group(1)
@@ -136,8 +155,11 @@ def bound_lights(glsl):
     bounded = (f'{indent}{w}.w = floatBitsToUint(boundedSpot(uintBitsToFloat({w}.w), {vec3(buffer, base, 36)}, '
                f'uintBitsToFloat({buffer}._m0[{base} + 39u]), {p}));\n')
     glsl = glsl[:at] + bounded + glsl[at:]
-    glsl = skip_when_dark(glsl, at + len(bounded), w, indent)
-    print('bounded the point and spot lights; dark ones are skipped')
+    glsl = skip_if(glsl, at + len(bounded), f'uintBitsToFloat({w}.w) <= 0.0', indent)
+    first = re.search(r'uint %s = .*\n' % base, glsl).end()
+    glsl = skip_if(glsl, first, f'spotMisses({vec3(buffer, base, 36)}, '
+                   f'uintBitsToFloat({buffer}._m0[{base} + 39u]), {p})', indent)
+    print('bounded the point and spot lights; those that miss the pixel or are dark are skipped')
     return glsl.replace('void _60()', BOUNDS + 'void _60()')
 
 
