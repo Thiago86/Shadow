@@ -82,23 +82,27 @@ public class GameActivity extends NativeActivity implements View.OnClickListener
     }
 
     /**
-     * Test against the dynamic light patches: each empty file turns one of the engine's graphics
-     * shortcuts off. All at once first; if the patches go away, narrow it down.
+     * Test against the dynamic light patches, one suspect per launch so the result is readable:
+     * odd launches turn the engine's volume textures off, even launches all of its compute passes.
      */
     private void testSwitches() {
         File dir = getExternalFilesDir(null);
-        new File(dir, "shaderdump").delete();
-        File dump = new File(dir, "shaders");
-        File[] dumped = dump.listFiles();
-        if (dumped != null) for (File file : dumped) file.delete();
-        dump.delete();
-        String[] switches = {"no_robust", "no_robust2", "vk_no_defer", "vk_no_reuse", "vk_no_suballoc"};
+        for (String name : new String[] {"no_robust", "no_robust2", "vk_no_defer", "vk_no_reuse",
+                "vk_no_suballoc", "no_volumes", "no_compute"}) {
+            new File(dir, name).delete();
+        }
+        android.content.SharedPreferences prefs = getSharedPreferences("fixes", MODE_PRIVATE);
+        int launch = prefs.getInt("light_test", 0) + 1;
+        prefs.edit().putInt("light_test", launch).apply();
+        int test = launch % 2 == 1 ? 1 : 2;
+        String name = test == 1 ? "no_volumes" : "no_compute";
         try {
-            for (String name : switches) new File(dir, name).createNewFile();
+            new File(dir, name).createNewFile();
         } catch (IOException e) {
             Log.w(TAG, "teste nao ligado", e);
         }
-        Log.i(TAG, "teste de luzes: " + java.util.Arrays.toString(switches));
+        Log.i(TAG, "teste de luzes " + test + ": " + name);
+        android.widget.Toast.makeText(this, "TESTE " + test, android.widget.Toast.LENGTH_LONG).show();
     }
 
     /** logcat writes all the time, so the file survives a crash or a force close. */
