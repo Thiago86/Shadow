@@ -11,12 +11,13 @@ pacing. It is a model: only the "pacing:" line in a real log shows what a phone 
 """
 
 import random
+import re
 import struct
 import sys
 
 from unicorn import UC_ARCH_ARM64, UC_HOOK_CODE, UC_MODE_ARM, Uc
-from unicorn.arm64_const import (UC_CPU_ARM64_MAX, UC_ARM64_REG_LR, UC_ARM64_REG_PC, UC_ARM64_REG_SP,
-                                 UC_ARM64_REG_S0, UC_ARM64_REG_X0)
+from unicorn.arm64_const import (UC_CPU_ARM64_MAX, UC_ARM64_REG_D0, UC_ARM64_REG_LR, UC_ARM64_REG_PC,
+                                 UC_ARM64_REG_SP, UC_ARM64_REG_X0)
 
 import pacing
 
@@ -45,7 +46,7 @@ class Phone:
         for address, size in ((0xa536000, 0x2000), (0x11aa0000, 0x1000), (0x11aae000, 0x1000),
                               (0x11ad9000, 0x1000), (0x11b0a000, 0x6000), (0x11b3e000, 0x2000),
                               (0x12218000, 0x1000), (0x1221f000, 0x1000), (0x12347000, 0x2000),
-                              (0x1234d000, 0x1000), (0x12361000, 0x1000)):
+                              (0x1234d000, 0x1000), (0x12361000, 0x1000), (0x13e4000, 0x1000)):
             self.map(address, size)
             for off, start, filesz, _ in segments:
                 lo, hi = max(address, start), min(address + size, start + filesz)
@@ -53,7 +54,7 @@ class Phone:
                     uc.mem_write(lo, data[off + lo - start:off + hi - start])
         for base in (STUBS, STACK, HEAP, DONE):
             self.map(base, 0x20000)
-        self.data = data
+        self.data, self.segments = data, segments
         self.now = 1000 * MS
         self.logs, self.presents, self.shown, self.hint, self.devices = [], [], [], [], []
         self.delays = []
@@ -69,6 +70,15 @@ class Phone:
         self.gdpa = self.stub(STUBS + 32, self.get_proc_address)
         self.past = self.stub(STUBS + 48, self.past_timing)
         self.update = self.stub(STUBS + 64, self.update_hint)
+        self.set_threads_call = self.stub(STUBS + 80, self.set_threads)
+        self.heat_call = self.stub(STUBS + 96, lambda *_: 2)
+        self.acquire_call = self.stub(STUBS + 112, lambda *_: 0x7e47)
+        for address, function in ((0x11b3e3d0, self.open), (0x11b3e960, self.read),
+                                  (0x11b3e980, lambda *_: 0), (0x11b3ee80, self.snprintf),
+                                  (0x11b3e2a0, self.strtoull), (0x11b3eff0, self.strncmp),
+                                  (0x11b3e240, lambda *_: 1000), (0x11b3e420, self.dlopen)):
+            self.stub(address, function)
+        self.files, self.open_files, self.hint_threads = {}, [], []
         uc.mem_write(DONE, RET)
         uc.mem_write(0x12348ae8, struct.pack('<Q', self.gdpa))
         uc.mem_write(0x123476d0, struct.pack('<Q', 0x5e55))
@@ -131,18 +141,86 @@ class Phone:
         self.uc.mem_write(to, bytes(self.uc.mem_read(frm, size)))
         return to
 
+    def format(self, text, first_register):
+        uc = self.uc
+        integers = [uc.reg_read(UC_ARM64_REG_X0 + i) for i in range(first_register, 8)]
+        floats = [struct.unpack('<d', struct.pack('<Q', uc.reg_read(UC_ARM64_REG_D0 + i)))[0]
+                  for i in range(8)]
+        stack = uc.reg_read(UC_ARM64_REG_SP)
+
+        def take(queue):
+            nonlocal stack
+            if queue:
+                return queue.pop(0)
+            stack += 8
+            return None
+
+        def one(match):
+            kind = match.group(2)
+            if kind == 'f':
+                value = take(floats)
+                if value is None:
+                    value = struct.unpack('<d', self.uc.mem_read(stack - 8, 8))[0]
+                return f'%{match.group(1)}f' % value
+            value = take(integers)
+            if value is None:
+                value = self.u64(stack - 8)
+            if kind == 's':
+                return self.string(value)
+            value &= 0xffffffff
+            if kind == 'd' and value >= 1 << 31:
+                value -= 1 << 32
+            return str(value)
+
+        return re.sub(r'%([0-9.]*)([sudf])', one, text)
+
     def sn_log(self, fmt, *args):
-        text = self.string(fmt)
-        values = [self.uc.reg_read(UC_ARM64_REG_X0 + i) for i in range(1, 8)]
-        pieces = text.split('%')
-        out = pieces[0]
-        for value, piece in zip(values, pieces[1:]):
-            out += (self.string(value) if piece[0] == 's' else str(value & 0xffffffff)) + piece[1:]
-        self.logs.append(out)
+        self.logs.append(self.format(self.string(fmt), 1))
+
+    def snprintf(self, out, size, fmt, *_):
+        text = self.format(self.string(fmt), 3).encode()[:size - 1]
+        self.uc.mem_write(out, text + b'\0')
+        return len(text)
+
+    def open(self, path, flags, *_):
+        content = self.files.get(self.string(path))
+        if content is None:
+            return -1
+        self.open_files.append(content() if callable(content) else content)
+        return len(self.open_files) - 1
+
+    def read(self, fd, out, size, *_):
+        data = self.open_files[fd][:size]
+        self.uc.mem_write(out, data)
+        return len(data)
+
+    def strtoull(self, text, end, base, *_):
+        match = re.match(rb'\s*(\d*)', bytes(self.uc.mem_read(text, 63)))
+        self.uc.mem_write(end, struct.pack('<Q', text + match.end()))
+        return int(match.group(1) or 0)
+
+    def strncmp(self, a, b, size, *_):
+        left, right = (self.string(x)[:size] for x in (a, b))
+        return (left > right) - (left < right)
+
+    def dlopen(self, name, flags, *_):
+        assert self.string(name) == 'libandroid.so'
+        return 0x77
+
+    def set_threads(self, session, ids, count, *_):
+        assert session == 0x5e55
+        self.hint_threads.append([self.u32(ids + 4 * i) for i in range(count)])
+        return 0
 
     def dlsym(self, handle, name, *_):
-        assert handle == 0 and self.string(name) == 'APerformanceHint_updateTargetWorkDuration'
-        return self.update
+        name = self.string(name)
+        if handle == 0:
+            assert name == 'APerformanceHint_updateTargetWorkDuration'
+            return self.update
+        assert handle == 0x77
+        return {'APerformanceHint_setThreads': self.set_threads_call,
+                'AThermal_getCurrentThermalStatus': self.heat_call,
+                'AThermal_acquireManager': self.acquire_call}[name]
 
     def update_hint(self, session, ns, *_):
         self.hint.append((session, ns))
@@ -226,6 +304,75 @@ def table(times):
             f'   >46 ms {share(46, 1e9):5.1f}%')
 
 
+def threads_test(path):
+    phone = Phone(path)
+    at = 0x11af1680                             # the game naming a thread: now thread_named
+    offset = phone.symbols['thread_named'] - at
+    assert phone.data.find(struct.pack('<I', 0x94000000 | (offset >> 2) & 0x3ffffff)) >= 0
+    fmt = 0x13e4651
+    off = next(o for o, start, size, _ in phone.segments if start <= fmt < start + size)
+    phone.uc.mem_write(fmt, phone.data[fmt + off:fmt + off + 40].split(b'\0')[0] + b'\0')
+    names = {1001: 'GXRenderThread', 1002: 'GXWorker:1', 1003: 'GXWorker:2',
+             1004: 'FD4JobWorker:0', 1005: 'FD4JobWorker:1', 1006: 'EzWorkPool_TypeA0',
+             1007: 'Core.Res.FileLoader'}
+    for tid, name in names.items():
+        phone.call(phone.symbols['thread_named'], fmt, tid, phone.alloc(name.encode() + b'\0'))
+    assert phone.logs[-1] == 'thread 1007 named "Core.Res.FileLoader"'
+
+    clock = [0]
+    busy = {1000: 25.0, 1001: 8.0, 1002: 6.0, 1003: 4.0, 1004: 10.0, 1005: 9.0}
+    def schedstat(tid):
+        return lambda: b'%d %d 7\n' % (clock[0] * busy[tid] * MS, clock[0] * 1.5 * MS)
+    for tid in busy:
+        phone.files[f'/proc/self/task/{tid}/comm'] = b'x\n'
+        phone.files[f'/proc/self/task/{tid}/schedstat'] = schedstat(tid)
+    for core in range(8):
+        phone.files[f'/sys/devices/system/cpu/cpu{core}/cpufreq/scaling_cur_freq'] = (
+            b'%d\n' % (4473600 if core > 5 else 2000000 + core * 1000))
+    phone.set_target(60)
+
+    def frames(count):
+        for _ in range(count):
+            clock[0] += 1
+            phone.now += int(33.3 * MS)
+            phone.present()
+
+    frames(64)
+    assert phone.hint_threads == [[1000, 1001, 1002, 1003, 1004, 1005]], phone.hint_threads
+    assert phone.logs[-1] == 'adpf: 6 frame threads in the hint (result 0)'
+    frames(1200 - 64)
+    assert len(phone.hint_threads) == 1, 'the hint is only changed when threads change'
+    lines = [line for line in phone.logs if line.startswith(('threads ms', 'cores'))]
+    print('\n'.join(lines[-2:]))
+    assert lines[-2] == ('threads ms/frame ran+waited: main 25.0+1.5, render 8.0+1.5, '
+                         '2 draw 10.0+3.0 (max 6.0), 2 job 19.0+3.0 (max 10.0)'), lines[-2]
+    assert lines[-1] == ('cores MHz 2000 2001 2002 2003 2004 2005 4473 4473, heat level 2'), lines[-1]
+
+    # a thread ends and another is named: the hint and the times follow
+    del phone.files['/proc/self/task/1003/comm'], phone.files['/proc/self/task/1003/schedstat']
+    busy[1008] = 3.0
+    phone.files['/proc/self/task/1008/comm'] = b'x\n'
+    phone.files['/proc/self/task/1008/schedstat'] = schedstat(1008)
+    phone.call(phone.symbols['thread_named'], fmt, 1008, phone.alloc(b'FD4JobWorker:2\0'))
+    frames(64)
+    assert phone.hint_threads[-1] == [1000, 1001, 1002, 1004, 1005, 1008], phone.hint_threads[-1]
+    frames(600)
+    line = [line for line in phone.logs if line.startswith('threads ms')][-1]
+    assert '1 draw 6.0+1.5' in line and '3 job' in line, line
+    # more threads than slots are left out, not written past the end
+    for tid in range(2000, 2040):
+        phone.call(phone.symbols['thread_named'], fmt, tid, phone.alloc(b'GXWorker:9\0'))
+    frames(600)
+    assert len(phone.hint_threads[-1]) <= 24
+    # if Android does not let the times be read, the hint still keeps every live thread
+    for path in [p for p in phone.files if p.endswith('schedstat')]:
+        del phone.files[path]
+    phone.call(phone.symbols['thread_named'], fmt, 1009, phone.alloc(b'FD4JobWorker:3\0'))
+    frames(64)
+    assert phone.hint_threads[-1][0] == 1000 and 1001 in phone.hint_threads[-1]
+    print('frame threads: hint covers them, times and clocks logged, ended threads dropped')
+
+
 def main(path):
     phone = Phone(path)
 
@@ -296,6 +443,8 @@ def main(path):
     phone.call(phone.symbols['menu_tail_entry'], fmt, 60, until=0x11b0a740)
     assert phone.logs[-1] == 'touch: frame-rate limit 60 (applied now)'
     print('frame-rate limit: 30 > 60 > 120 > 45 > 30 applied without a restart')
+
+    threads_test(path)
 
     # what a 120 Hz screen would show, with and without pacing
     for gpu_spread in (1.5, 4.0):

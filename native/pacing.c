@@ -12,6 +12,7 @@ typedef struct { long sec, nsec; } Time;
 extern int clock_gettime(int clock, Time *time);
 extern void *dlsym(void *handle, const char *name);
 extern void sn_log(const char *format, ...);
+extern void threads_frame(void);             /* threads.c */
 
 /* variables of libsekiro.so, placed by pacing.ld */
 extern float sn_fps_target;                 /* seconds per frame, 0 until the limiter ran */
@@ -153,6 +154,7 @@ int present(void *queue, PresentInfo *info, int (*call)(void *, const PresentInf
         if (update && sn_hint_session) update(sn_hint_session, hint_ns);
         hint_ns = 0;
     }
+    threads_frame();
     return result;
 }
 

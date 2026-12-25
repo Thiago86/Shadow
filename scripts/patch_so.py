@@ -121,6 +121,19 @@ def patch_pacing(data):
     print('  frame work reported to Android includes waits; 15% headroom')
 
 
+# The engine can note where the presenting thread waits and which thread ends each wait, and
+# logs it every 600 frames. It was only done when a file named "wait_sites" existed.
+WAIT_SITES = (0x11ad9c54, 'e9179f1a', '29008052')   # cset w9, eq -> mov w9, #1
+
+
+def patch_wait_sites(data):
+    address, old, new = WAIT_SITES
+    at = file_offset(data, address)
+    assert data[at:at + 4] in (bytes.fromhex(old), bytes.fromhex(new)), data[at:at + 4].hex()
+    data[at:at + 4] = bytes.fromhex(new)
+    print('  the log says what the presenting thread waits for')
+
+
 def patch(filepath):
     with open(filepath, 'rb') as f:
         data = bytearray(f.read())
@@ -132,6 +145,8 @@ def patch(filepath):
     patch_pad(data)
     total += 1
     patch_pacing(data)
+    total += 1
+    patch_wait_sites(data)
     total += 1
 
     # Patch functions
