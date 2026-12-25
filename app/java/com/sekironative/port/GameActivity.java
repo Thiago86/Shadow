@@ -33,6 +33,7 @@ public class GameActivity extends NativeActivity implements View.OnClickListener
         defaultFpsCap();
         dynamicLightsOff();
         testSwitches();
+        LightFix.apply(this);
         super.onCreate(saved);
         try {
             memory = new CheatMemory("/proc/self/mem", "/proc/self/maps");

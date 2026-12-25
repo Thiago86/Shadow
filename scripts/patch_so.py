@@ -58,12 +58,37 @@ STRINGS_TO_NULL = {
 }
 
 
+# The Steam stand-in answers ISteamUser::BLoggedOn with 1, so the game tries to reach its
+# servers. This is the address of that answer in kSteamAnswers.
+STEAM_LOGGED_ON = 0x122108e8
+
+
+def file_offset(data, vaddr):
+    table, = struct.unpack_from('<Q', data, 32)
+    for i in range(struct.unpack_from('<H', data, 56)[0]):
+        kind, _, off, start, _, size = struct.unpack_from('<IIQQQQ', data, table + 56 * i)
+        if kind == 1 and start <= vaddr < start + size:
+            return off + vaddr - start
+    raise SystemExit(f'{vaddr:#x} is not in the file')
+
+
+def patch_offline(data):
+    off = file_offset(data, STEAM_LOGGED_ON)
+    value, = struct.unpack_from('<Q', data, off)
+    if value not in (0, 1):
+        raise SystemExit('unexpected value for BLoggedOn, different library?')
+    struct.pack_into('<Q', data, off, 0)
+    print('  Steam reports: not logged on')
+
+
 def patch(filepath):
     with open(filepath, 'rb') as f:
         data = bytearray(f.read())
 
     print(f"Loaded {filepath}: {len(data)} bytes")
     total = 0
+    patch_offline(data)
+    total += 1
 
     # Patch functions
     for off, (name, patch_type) in FUNCTION_PATCHES.items():
