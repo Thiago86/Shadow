@@ -26,7 +26,6 @@ public class GameActivity extends NativeActivity implements View.OnClickListener
     private CheatMemory memory;
     private PopupWindow popup;
     private String lastProblem;
-    private String logFile;
     private ShaderHunt hunt;
 
     @Override
@@ -36,7 +35,7 @@ public class GameActivity extends NativeActivity implements View.OnClickListener
         dynamicLightsOff();
         testSwitches();
         super.onCreate(saved);
-        hunt = new ShaderHunt(this, logFile);
+        hunt = new ShaderHunt(this);
         try {
             memory = new CheatMemory("/proc/self/mem", "/proc/self/maps");
         } catch (IOException e) {
@@ -98,7 +97,7 @@ public class GameActivity extends NativeActivity implements View.OnClickListener
         try {
             File dir = new File("/storage/emulated/0/Documents/SekiroNative");
             dir.mkdirs();
-            logFile = new File(dir, "log_" + System.currentTimeMillis() + ".txt").getPath();
+            String logFile = new File(dir, "log_" + System.currentTimeMillis() + ".txt").getPath();
             Runtime.getRuntime().exec(new String[] {"logcat", "-v", "threadtime", "-f", logFile, "*:V"});
         } catch (IOException e) {
             Log.w(TAG, "log nao iniciado", e);

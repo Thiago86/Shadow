@@ -9,40 +9,32 @@ import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.PopupWindow;
 import android.widget.TextView;
-import android.widget.Toast;
 
-import java.io.BufferedReader;
 import java.io.File;
-import java.io.FileReader;
 import java.io.FileWriter;
 import java.io.IOException;
-import java.util.ArrayList;
-import java.util.LinkedHashSet;
-import java.util.List;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /**
- * Finds the shader that draws a defect: the engine stops drawing the shaders listed in
- * skip_shaders_gxn (re-read while the game runs), and the player says whether it disappeared.
+ * Leaves out one lighting pass at a time, to find the one that draws a defect: the engine stops
+ * drawing the shaders listed in skip_shaders_gxn, a file it re-reads while the game runs.
  */
 final class ShaderHunt implements View.OnClickListener {
     private static final String TAG = "SekiroHunt";
-    private static final Pattern PIPELINE =
-            Pattern.compile("new shaders vs ([0-9a-f]{16}) ps ([0-9a-f]+)");
-    private static final String[] LABELS = {"SUMIU", "CONTINUA", "TELA RUIM", "VOLTAR", "SAIR"};
+    /** The full-screen lighting passes of the frame, by shader hash. */
+    private static final String[] PASSES = {
+            "3bdfae69d3ee4158", "2848211329193d6e", "e3db3c76e51acc70", "45442886081b3b94",
+            "5669abf832cad2c2", "b4dc480f47074069", "c98070083360a0f8", "b10bdd2b27a1bbe3",
+            "a18ae0424cdc859f", "01fa1bc274339487", "4d3b45c2a30a6ed5", "02517e62469ec143"};
 
     private final Activity activity;
-    private final String logFile;
     private final File skipFile;
-    private PopupWindow start;
     private PopupWindow bar;
     private TextView status;
-    private HuntSteps steps;
+    /** 0 draws everything, n leaves out PASSES[n - 1]. */
+    private int current;
 
-    ShaderHunt(Activity activity, String logFile) {
+    ShaderHunt(Activity activity) {
         this.activity = activity;
-        this.logFile = logFile;
         skipFile = new File(activity.getExternalFilesDir(null), "skip_shaders_gxn");
         skipFile.delete();
     }
@@ -56,99 +48,37 @@ final class ShaderHunt implements View.OnClickListener {
     }
 
     void show() {
-        if (start != null) return;
-        start = new PopupWindow(button("CAÇAR ERRO"), -2, -2);
-        start.showAtLocation(activity.getWindow().getDecorView(),
+        if (bar != null) return;
+        status = new TextView(activity);
+        status.setTextColor(Color.WHITE);
+        status.setBackgroundColor(0xB0000000);
+        status.setGravity(Gravity.CENTER);
+        status.setText("LUZ: normal");
+        LinearLayout row = new LinearLayout(activity);
+        row.addView(button("<"));
+        row.addView(status, new LinearLayout.LayoutParams(-2, -1));
+        row.addView(button(">"));
+        bar = new PopupWindow(row, -2, -2);
+        bar.showAtLocation(activity.getWindow().getDecorView(),
                 Gravity.TOP | Gravity.CENTER_HORIZONTAL, 0, 0);
     }
 
     void dismiss() {
-        if (start != null) start.dismiss();
         if (bar != null) bar.dismiss();
     }
 
     @Override
     public void onClick(View v) {
-        String label = ((Button) v).getText().toString();
-        if (bar == null || !bar.isShowing()) {
-            begin();
-            return;
-        }
-        if (label.equals("SAIR")) {
-            write(new ArrayList<String>());
-            bar.dismiss();
-            return;
-        }
-        if (label.equals("SUMIU") && steps.found() == null) steps.gone();
-        else if (label.equals("CONTINUA") && steps.found() == null) steps.stillThere();
-        else if (label.equals("TELA RUIM") && steps.found() == null) steps.cannotSee();
-        else if (label.equals("VOLTAR")) steps.undo();
-        else return;
-        Log.i(TAG, "resposta " + label);
-        apply();
-    }
-
-    private void begin() {
-        List<String> shaders = pipelinesSoFar();
-        if (shaders.isEmpty()) {
-            Toast.makeText(activity, "Entre no jogo antes de caçar", Toast.LENGTH_LONG).show();
-            return;
-        }
-        steps = new HuntSteps(shaders);
-        Log.i(TAG, "inicio com " + shaders.size() + " shaders");
-        LinearLayout column = new LinearLayout(activity);
-        column.setOrientation(LinearLayout.VERTICAL);
-        status = new TextView(activity);
-        status.setTextColor(Color.WHITE);
-        status.setBackgroundColor(0xB0000000);
-        status.setGravity(Gravity.CENTER);
-        column.addView(status);
-        LinearLayout row = new LinearLayout(activity);
-        for (String label : LABELS) row.addView(button(label));
-        column.addView(row);
-        bar = new PopupWindow(column, -2, -2);
-        bar.showAtLocation(activity.getWindow().getDecorView(),
-                Gravity.TOP | Gravity.CENTER_HORIZONTAL, 0, 0);
-        apply();
-    }
-
-    private void apply() {
-        List<String> test = steps.test();
-        write(test);
-        if (steps.found() != null) {
-            status.setText("ACHEI: " + steps.found() + "  (mande o log)");
-            Log.i(TAG, "ACHOU " + steps.found());
-        } else if (steps.remaining() == 0) {
-            status.setText("Nenhum sozinho. Toque VOLTAR ou mande o log");
-            Log.i(TAG, "nenhum shader sozinho");
-        } else {
-            status.setText("Suspeitos: " + steps.remaining() + "  |  desligados agora: " + test.size()
-                    + "\nEspere 2 segundos. O quadrado sumiu?");
-            Log.i(TAG, "suspeitos " + steps.remaining() + ", desligados " + test);
-        }
-    }
-
-    private void write(List<String> hashes) {
+        int step = ((Button) v).getText().toString().equals(">") ? 1 : PASSES.length;
+        current = (current + step) % (PASSES.length + 1);
+        String hash = current == 0 ? "" : PASSES[current - 1];
         try (FileWriter out = new FileWriter(skipFile)) {
-            for (String hash : hashes) out.write(hash + "\n");
+            out.write(hash.isEmpty() ? "" : hash + "\n");
         } catch (IOException e) {
             Log.w(TAG, "lista nao gravada", e);
+            return;
         }
-    }
-
-    /** Every pixel shader used in this run, or the vertex shader of a pass that has none. */
-    private List<String> pipelinesSoFar() {
-        LinkedHashSet<String> found = new LinkedHashSet<>();
-        try (BufferedReader in = new BufferedReader(new FileReader(logFile))) {
-            for (String line; (line = in.readLine()) != null; ) {
-                Matcher match = PIPELINE.matcher(line);
-                if (!match.find()) continue;
-                String pixel = match.group(2);
-                found.add(pixel.length() == 16 ? pixel : match.group(1));
-            }
-        } catch (IOException e) {
-            Log.w(TAG, "log nao lido", e);
-        }
-        return new ArrayList<>(found);
+        status.setText(current == 0 ? "LUZ: normal" : "SEM LUZ " + current + " de " + PASSES.length);
+        Log.i(TAG, "passada " + current + " " + hash);
     }
 }
