@@ -52,16 +52,38 @@ def patch(glsl):
     assert logs >= 2 and sums == 4
     return glsl.replace('void _60()', helper)
 
-def main(cache, out):
+def diagnose(glsl):
+    """Paint every pixel with the light list of its tile: red = point lights, green = spot
+    lights, strong blue = the list points outside the index buffer."""
+    # The tile's entry is the pair read from the lookup buffer (_38).
+    glsl, n = re.subn(r'( +)(uvec4 (_\d+) = uvec4\(_38\._m0\[(_\d+)\], _38\._m0\[\4 \+ 1u\].*\n)',
+                      r'\1\2\1tileList = uvec2(\3.x, \3.y);\n\1tileSeen = true;\n', glsl)
+    assert n == 1
+    end = '    _57 = uvec4(_57.x, _57.y, _57.z, uvec4(1065353216u).w);\n'
+    assert glsl.count(end) == 1
+    paint = end + """    if (tileSeen)
+    {
+        uint points = tileList.y & 65535u, spots = tileList.y >> 16u;
+        vec3 colour = vec3(float(points) / 6.0, float(spots) / 6.0, 0.15);
+        if (tileList.x + points + spots > uint(_34._m0.length()))
+            colour = vec3(0.0, 0.0, 4.0);
+        _55 = floatBitsToUint(vec4(colour, 1.0));
+        _57 = floatBitsToUint(vec4(0.0, 0.0, 0.0, 1.0));
+    }
+"""
+    glsl = glsl.replace(end, paint)
+    return glsl.replace('void _60()', 'uvec2 tileList;\nbool tileSeen = false;\n\nvoid _60()')
+
+def main(cache, out, mode=''):
     with tempfile.TemporaryDirectory() as t:
         a, g, b = os.path.join(t, 'a.spv'), os.path.join(t, 'a.frag'), os.path.join(t, 'b.spv')
         open(a, 'wb').write(spirv_of(cache))
         text = subprocess.check_output(['spirv-cross', '-V', a], text=True)
-        open(g, 'w').write(patch(text))
+        open(g, 'w').write(diagnose(patch(text)) if mode == 'diag' else patch(text))
         subprocess.check_call(['glslangValidator', '-V', g, '-o', b])
         subprocess.check_call(['spirv-val', b])
         os.makedirs(os.path.dirname(out), exist_ok=True)
         open(out, 'wb').write(open(b, 'rb').read())
 
 if __name__ == '__main__':
-    main(*sys.argv[1:3])
+    main(*sys.argv[1:4])
