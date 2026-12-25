@@ -58,12 +58,43 @@ STRINGS_TO_NULL = {
 }
 
 
+# The engine only waits for earlier GPU writes when it believes some are pending; the lists of
+# lights per screen tile are then read while still being written (square patches on Adreno 830).
+# NOP the "not pending, skip the barrier" branch. virtual address -> original b.ne instruction
+BARRIER_ALWAYS = {
+    0x0a556e28: 'gxn::Encoder::prepare_dispatch()',
+    0x09eac0a8: 'gxn::Encoder::begin_pass()',
+}
+ARM64_NOP = 0xd503201f
+
+
+def file_offset(data, address):
+    table = struct.unpack_from('<Q', data, 32)[0]
+    for i in range(struct.unpack_from('<H', data, 56)[0]):
+        kind, _, offset, start, _, size = struct.unpack_from('<IIQQQQ', data, table + 56 * i)
+        if kind == 1 and start <= address < start + size:
+            return offset + address - start
+    raise SystemExit(f"address {address:#x} is not in the library")
+
+
+def patch_barriers(data):
+    for address, name in BARRIER_ALWAYS.items():
+        off = file_offset(data, address)
+        old = struct.unpack_from('<I', data, off)[0]
+        if old != ARM64_NOP and old & 0xff00001f != 0x54000001:  # b.ne
+            raise SystemExit(f"{name}: unexpected instruction {old:#x}, not patching")
+        struct.pack_into('<I', data, off, ARM64_NOP)
+        print(f"  barrier always on in {name} ({old:#x} at {off:#x})")
+
+
 def patch(filepath):
     with open(filepath, 'rb') as f:
         data = bytearray(f.read())
 
     print(f"Loaded {filepath}: {len(data)} bytes")
     total = 0
+
+    patch_barriers(data)
 
     # Patch functions
     for off, (name, patch_type) in FUNCTION_PATCHES.items():
