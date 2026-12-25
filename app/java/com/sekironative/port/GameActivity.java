@@ -26,6 +26,8 @@ public class GameActivity extends NativeActivity implements View.OnClickListener
     private CheatMemory memory;
     private PopupWindow popup;
     private String lastProblem;
+    private String logFile;
+    private ShaderHunt hunt;
 
     @Override
     protected void onCreate(Bundle saved) {
@@ -34,6 +36,7 @@ public class GameActivity extends NativeActivity implements View.OnClickListener
         dynamicLightsOff();
         testSwitches();
         super.onCreate(saved);
+        hunt = new ShaderHunt(this, logFile);
         try {
             memory = new CheatMemory("/proc/self/mem", "/proc/self/maps");
         } catch (IOException e) {
@@ -95,8 +98,8 @@ public class GameActivity extends NativeActivity implements View.OnClickListener
         try {
             File dir = new File("/storage/emulated/0/Documents/SekiroNative");
             dir.mkdirs();
-            String file = new File(dir, "log_" + System.currentTimeMillis() + ".txt").getPath();
-            Runtime.getRuntime().exec(new String[] {"logcat", "-v", "threadtime", "-f", file, "*:V"});
+            logFile = new File(dir, "log_" + System.currentTimeMillis() + ".txt").getPath();
+            Runtime.getRuntime().exec(new String[] {"logcat", "-v", "threadtime", "-f", logFile, "*:V"});
         } catch (IOException e) {
             Log.w(TAG, "log nao iniciado", e);
         }
@@ -112,6 +115,7 @@ public class GameActivity extends NativeActivity implements View.OnClickListener
         button.setOnClickListener(this);
         popup = new PopupWindow(button, -2, -2);
         popup.showAtLocation(getWindow().getDecorView(), Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL, 0, 0);
+        hunt.show();
     }
 
     @Override
@@ -149,6 +153,7 @@ public class GameActivity extends NativeActivity implements View.OnClickListener
     protected void onDestroy() {
         handler.removeCallbacks(this);
         if (popup != null) popup.dismiss();
+        if (hunt != null) hunt.dismiss();
         super.onDestroy();
     }
 }
