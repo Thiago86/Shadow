@@ -10,9 +10,10 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 
-/** Puts the fixed light shader (assets/fix/light.spv) into the engine's shader cache. */
+/** Puts our light shaders (assets/fix/*.spv) into the engine's shader cache. */
 final class LightFix {
-    private static final long HASH = 0x45442886081b3b94L;
+    private static final long[] HASHES = {0x45442886081b3b94L, 0x33b1cc41b147ba79L};
+    private static final String[] ASSETS = {"fix/light.spv", "fix/cull.spv"};
     private static final int HEADER = 24, WORDS = 40, MAGIC = 0x07230203;
 
     static void apply(Context context) {
@@ -23,17 +24,23 @@ final class LightFix {
                 return;
             }
             byte[] cache = read(new FileInputStream(file));
-            byte[] shader = read(context.getAssets().open("fix/light.spv"));
-            ByteArrayOutputStream out = new ByteArrayOutputStream(cache.length + shader.length);
+            byte[][] shaders = new byte[ASSETS.length][];
+            for (int i = 0; i < ASSETS.length; i++) shaders[i] = read(context.getAssets().open(ASSETS[i]));
+            ByteArrayOutputStream out = new ByteArrayOutputStream(cache.length);
             int done = 0, found = 0, at = 16;
             while (at + HEADER <= cache.length && cache[at] == 'S' && cache[at + 1] == 'N'
                     && cache[at + 2] == 'S' && cache[at + 3] == 'C') {
                 int size = number(cache, at + 4), next = at + HEADER + size;
                 if (size < 0 || next > cache.length || next < at) break;
-                if (number(cache, at + 8) == (int) HASH && number(cache, at + 12) == (int) (HASH >>> 32)) {
+                byte[] shader = null;
+                for (int i = 0; i < HASHES.length; i++) {
+                    if (number(cache, at + 8) == (int) HASHES[i]
+                            && number(cache, at + 12) == (int) (HASHES[i] >>> 32)) shader = shaders[i];
+                }
+                if (shader != null) {
                     found++;
                     int length = number(cache, at + WORDS) * 4, start = next - length;
-                    if (length > 0 && start > at && number(cache, start) == MAGIC && length != shader.length) {
+                    if (length > 0 && start > at && number(cache, start) == MAGIC && !same(cache, start, length, shader)) {
                         byte[] head = new byte[start - at];
                         System.arraycopy(cache, at, head, 0, head.length);
                         put(head, 4, head.length - HEADER + shader.length);
@@ -60,6 +67,12 @@ final class LightFix {
         } catch (IOException e) {
             Log.w("SekiroNative", "light fix failed: " + e);
         }
+    }
+
+    private static boolean same(byte[] cache, int start, int length, byte[] shader) {
+        if (length != shader.length) return false;
+        for (int i = 0; i < length; i++) if (cache[start + i] != shader[i]) return false;
+        return true;
     }
 
     private static int number(byte[] b, int at) {
