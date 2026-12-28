@@ -24,6 +24,19 @@ final class Texts {
         "Ative o acesso a todos os arquivos e volte",
         "Activa el acceso a todos los archivos y vuelve",
         "Allow access to all files, then come back"};
+    static final String[] SEARCHING = {"Procurando o jogo...", "Buscando el juego...", "Looking for the game..."};
+    static final String[] NOT_THERE = {
+        "O sekiro.exe precisa estar em Armazenamento interno/Sekiro.",
+        "sekiro.exe tiene que estar en Almacenamiento interno/Sekiro.",
+        "sekiro.exe has to be in Internal storage/Sekiro."};
+    static final String[] FOUND_AT = {
+        "Achei o jogo nesta pasta. Mova o conteudo dela para Sekiro:",
+        "El juego esta en esta carpeta. Mueve su contenido a Sekiro:",
+        "The game is in this folder. Move its contents to Sekiro:"};
+    static final String[] INCOMPLETE = {
+        "Copia incompleta. Faltam na pasta do jogo:",
+        "Copia incompleta. Faltan en la carpeta del juego:",
+        "Incomplete copy. Missing from the game folder:"};
     static final String[] CLOSE = {"FECHAR", "CERRAR", "CLOSE"};
     static final String[] LOCATED = {"jogo localizado", "juego localizado", "game located"};
     static final String[] NOT_LOCATED = {"jogo nao localizado", "juego no localizado", "game not located"};

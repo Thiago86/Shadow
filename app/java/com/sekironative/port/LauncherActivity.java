@@ -1,6 +1,7 @@
 package com.sekironative.port;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.app.NativeActivity;
 import android.content.Context;
 import android.content.Intent;
@@ -27,6 +28,8 @@ import android.widget.Toast;
 
 import java.io.File;
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
 
 /** First screen: artwork with parallax, language, folder check and play. */
 public class LauncherActivity extends Activity implements SensorEventListener {
@@ -123,11 +126,107 @@ public class LauncherActivity extends Activity implements SensorEventListener {
         }
     }
 
+    /** The engine reads only from here; its own error screen is off, so the problems are told here. */
+    private static final String ROOT = "/storage/emulated/0/Sekiro";
+    private static final String[] REQUIRED = {"oo2core_6_win64.dll", "fmod_event64.dll", "fmodex64.dll",
+            "bink2w64.dll", "Data1.bhd", "Data1.bdt", "Data2.bhd", "Data2.bdt", "Data3.bhd", "Data3.bdt",
+            "Data4.bhd", "Data4.bdt", "Data5.bhd", "Data5.bdt", "sound", "movie"};
+    private boolean checking;
+
+    /** Starts the game only when its files are where the engine looks for them. */
+    private void play() {
+        if (!hasAllFilesAccess()) {
+            askAccess();
+            return;
+        }
+        File root = new File(ROOT);
+        if (!new File(root, "sekiro.exe").isFile()) root = new File(ROOT, "game");
+        final File exe = new File(root, "sekiro.exe");
+        if (!exe.isFile()) {
+            findGame();
+            return;
+        }
+        if (exe.length() != EXE_SIZE) {
+            explain(Texts.WRONG_VERSION[Texts.language(this)]);
+            return;
+        }
+        StringBuilder missing = new StringBuilder();
+        for (String name : REQUIRED) {
+            if (!new File(root, name).exists()) missing.append('\n').append(name);
+        }
+        if (missing.length() > 0) {
+            explain(Texts.INCOMPLETE[Texts.language(this)] + missing);
+            return;
+        }
+        startActivity(new Intent(this, GameActivity.class));
+    }
+
+    /** Says where the game should be and, if it is somewhere else on the phone, where it was found. */
+    private void findGame() {
+        if (checking) return;
+        checking = true;
+        toast(Texts.SEARCHING);
+        new Thread() {
+            @Override
+            public void run() {
+                List<File> roots = new ArrayList<File>();
+                roots.add(new File("/storage/emulated/0"));
+                File[] volumes = new File("/storage").listFiles(); // memory cards
+                if (volumes != null) {
+                    for (File v : volumes) {
+                        if (!v.getName().equals("emulated") && !v.getName().equals("self")) roots.add(v);
+                    }
+                }
+                File exe = null;
+                for (int i = 0; exe == null && i < roots.size(); i++) exe = search(roots.get(i), 4);
+                final File found = exe;
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        checking = false;
+                        if (isFinishing()) return;
+                        int language = Texts.language(LauncherActivity.this);
+                        String text = Texts.NOT_THERE[language];
+                        if (found != null) text += "\n\n" + Texts.FOUND_AT[language] + "\n" + found.getParent();
+                        explain(text);
+                    }
+                });
+            }
+        }.start();
+    }
+
+    private static File search(File dir, int depth) {
+        File[] files = dir.listFiles();
+        if (files == null) return null;
+        for (File f : files) {
+            if (f.getName().equalsIgnoreCase("sekiro.exe") && f.isFile()) return f;
+        }
+        if (depth == 0) return null;
+        for (File f : files) {
+            if (f.isDirectory() && !f.getName().equals("Android") && !f.getName().startsWith(".")) {
+                File found = search(f, depth - 1);
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+
+    private void explain(String text) {
+        new AlertDialog.Builder(this)
+                .setMessage(text)
+                .setPositiveButton(Texts.CLOSE[Texts.language(this)], null)
+                .show();
+    }
+
+    private void askAccess() {
+        toast(Texts.ALLOW);
+        startActivity(new Intent("android.settings.MANAGE_APP_ALL_FILES_ACCESS_PERMISSION",
+                Uri.parse("package:" + getPackageName())));
+    }
+
     private void selectFolder() {
         if (!hasAllFilesAccess()) {
-            toast(Texts.ALLOW);
-            startActivity(new Intent("android.settings.MANAGE_APP_ALL_FILES_ACCESS_PERMISSION",
-                    Uri.parse("package:" + getPackageName())));
+            askAccess();
             return;
         }
         startActivityForResult(new Intent("android.intent.action.OPEN_DOCUMENT_TREE"), PICK_FOLDER);
@@ -239,7 +338,7 @@ public class LauncherActivity extends Activity implements SensorEventListener {
                     return true;
                 }
             }
-            if (play.contains(x, y)) startActivity(new Intent(LauncherActivity.this, GameActivity.class));
+            if (play.contains(x, y)) play();
             else if (folder.contains(x, y)) selectFolder();
             return true;
         }
