@@ -16,6 +16,7 @@ import struct
 import sys
 
 import pacing
+import relax
 
 ARM64_RET = struct.pack('<I', 0xd65f03c0)        # ret
 ARM64_MOV_W0_0 = struct.pack('<I', 0x52800000)    # mov w0, #0
@@ -46,7 +47,6 @@ G_SHOWN_OFFSET = 0x123570e0
 STRINGS_TO_NULL = {
     0x13e05a8: 63,   # "THIS GAME IS VERY DEMANDING..."
     0x13e05e8: 28,   # "REDDIT: U/LAZY_PERSIMMON3059"
-    0x13e0607: 12,   # "SKIN SHADING"
     0x13eca80: 35,   # "NOT SUPPORTED - IT MAY NOT RUN WELL"
     0x13e0099: 18,   # "trace: frame start"
     0x13e00ac: 21,   # "overlay: setup failed"
@@ -59,6 +59,9 @@ STRINGS_TO_NULL = {
     0x13e4038: 18,   # "DEVELOPER: ELITEMV"
 }
 
+
+# A name in ENGINE OPTIONS that earlier versions removed by mistake
+OPTION_NAME = (0x13e0607, b'SKIN SHADING\0')
 
 # The Steam stand-in answers ISteamUser::BLoggedOn with 1, so the game tries to reach its
 # servers. This is the address of that answer in kSteamAnswers.
@@ -127,6 +130,10 @@ def patch(filepath):
 
     print(f"Loaded {filepath}: {len(data)} bytes")
     total = 0
+    relax.patch(data, file_offset)
+    total += 1
+    at = file_offset(data, OPTION_NAME[0])
+    data[at:at + len(OPTION_NAME[1])] = OPTION_NAME[1]
     patch_offline(data)
     total += 1
     patch_pad(data)

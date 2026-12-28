@@ -107,7 +107,12 @@ Shadow/
     assets/launcher/        - Font (artwork not included: bg.jpg, hero.png, fg.png)
   scripts/
     build.py                - APK build script
-    patch_so.py             - ARM64 binary patching script
+    patch_so.py             - Patches the native library (runs relax.py and pacing.py)
+    relax.py                - Removes memory-order waits the translated code does not need
+    pacing.py               - Compiles native/ and hooks it into the library
+    build_perf.py           - Compiles the sampling profiler that writes to the log
+    *test.py                - Tests that run the patched library in an ARM64 emulator
+  native/                   - C and assembly code added to the library
   icons/
     sekiro_icon.png         - App icon (512x512)
 ```
@@ -119,7 +124,8 @@ Shadow/
 - dx (`dalvik-exchange`) + `android.jar`
 - [apktool](https://ibotpeaches.github.io/Apktool/) v2.7+
 - Android SDK Build Tools (apksigner)
-- Python 3.6+
+- Python 3.9+ with numpy
+- clang and lld (LLVM 18)
 
 **Steps:**
 
@@ -143,6 +149,7 @@ Shadow/
 4. Patch the native library:
    ```bash
    python3 scripts/patch_so.py apk_decompiled/lib/arm64-v8a/libsekiro.so
+   python3 scripts/build_perf.py apk_decompiled
    ```
 
 5. Build the APK:
@@ -266,7 +273,12 @@ Shadow/
     assets/launcher/        - Fonte (arte nao incluida: bg.jpg, hero.png, fg.png)
   scripts/
     build.py                - Script de build do APK
-    patch_so.py             - Script de patch do binario ARM64
+    patch_so.py             - Modifica a biblioteca nativa (executa relax.py e pacing.py)
+    relax.py                - Remove esperas de memória que o código traduzido não precisa
+    pacing.py               - Compila native/ e liga esse código à biblioteca
+    build_perf.py           - Compila o medidor de desempenho que grava no log
+    *test.py                - Testes que rodam a biblioteca modificada em um emulador ARM64
+  native/                   - Código C e assembly acrescentado à biblioteca
   icons/
     sekiro_icon.png         - Icone do app (512x512)
 ```
@@ -278,7 +290,8 @@ Shadow/
 - dx (`dalvik-exchange`) + `android.jar`
 - [apktool](https://ibotpeaches.github.io/Apktool/) v2.7+
 - Android SDK Build Tools (apksigner)
-- Python 3.6+
+- Python 3.9+ with numpy
+- clang and lld (LLVM 18)
 
 **Passos:**
 
@@ -302,6 +315,7 @@ Shadow/
 4. Aplique os patches na biblioteca nativa:
    ```bash
    python3 scripts/patch_so.py apk_decompiled/lib/arm64-v8a/libsekiro.so
+   python3 scripts/build_perf.py apk_decompiled
    ```
 
 5. Compile o APK:

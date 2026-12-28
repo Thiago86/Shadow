@@ -3,6 +3,7 @@
     .text
     .global present_entry, create_device_entry, limiter_entry, menu_tail_entry
     .global wait_entry, capabilities_entry
+    .global native_call_entry, state_call_entry, state_jump_entry, span_entry
 
 // in place of "blr x8" in dxgi::Present: x0 queue, x1 VkPresentInfoKHR*, x8 vkQueuePresentKHR
 present_entry:
@@ -47,3 +48,35 @@ capabilities_entry:
     mov     x3, x8
     mov     x4, x19
     b       surface_capabilities
+
+// Every place that calls a virtual function remembers the last target it called. A call to
+// another one looked it up and wrote it down, and with seven threads drawing different objects
+// each write took the memory line away from the others. Now one miss in eight is written down.
+    .macro remember value, spare, back
+    ldr     \spare, [x2]
+    cbz     \spare, 1f
+    mrs     \spare, cntvct_el0
+    tst     \spare, #7
+    b.ne    2f
+1:  stlr    \value, [x2]
+2:  b       \back
+    .endm
+
+// in place of "stlr x20, [x2]" and "stlr x8, [x2]" in sn_icall_nat_miss and sn_icall_miss
+native_call_entry:
+    remember x20, x8, native_call_return
+state_call_entry:
+    remember x8, x9, state_call_return
+state_jump_entry:
+    remember x8, x9, state_jump_return
+
+// in place of the first instruction of sn_pass_span, which has the GPU note the time before and
+// after each of the 60 or so render passes of a frame, for the log. The GPU finishes one pass
+// before it can note the time, so now this is done in one frame of every few.
+span_entry:
+    adrp    x9, span_frame
+    ldr     w9, [x9, :lo12:span_frame]
+    cbnz    w9, 1f
+    stp     x29, x30, [sp, #-0x20]!
+    b       span_return
+1:  ret

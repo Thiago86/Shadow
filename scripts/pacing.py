@@ -1,7 +1,8 @@
 """
 Builds native/*.c and native/entry.S and patches them into libsekiro.so: even frame pacing on
 screen, a FRAME-RATE LIMIT that applies without a restart and steps down to what the phone can
-hold, no drawing in the background, and screen images no larger than the picture.
+hold, no drawing in the background, screen images no larger than the picture, and less work for
+the processor (large pages, cheaper virtual calls, all the fast cores in use).
 
 Needs clang, ld.lld and llvm-objcopy.
 """
@@ -17,10 +18,11 @@ NATIVE = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'native'
 # unused code: the bodies of startup::draw and startup::show_message, patched to a plain return
 CAVES = {'.cave': (0x11b0df10, 0x11b0eb94), '.cave2': (0x11b0d264, 0x11b0df08)}
 CAVE = CAVES['.cave'][0]
-STATE_END = 0x12362000              # the variables start at 0x12361000 (pacing.ld)
+STATE, STATE_END = 0x12361000, 0x12362000   # the variables (pacing.ld)
 BSS_END = 0x123601a8                # where the engine's own end
 
 SN_LOG, MENU_TAIL, IMMEDIATE_LOCK = 0x11ad933c, 0x11b0a73c, 0xa2cbe30
+MMAP, PLACE_MAIN_THREAD = 0x11b3e5d0, 0x11adf51c
 
 # (address, instruction before, entry point, 'b' or 'bl'); a number stands for a branch to it
 HOOKS = (
@@ -31,6 +33,13 @@ HOOKS = (
     (0x11b0ad18, MENU_TAIL, 'menu_tail_entry', 'b'),          # to the menu's shared bl sn_log
     (0x11a9ffc4, IMMEDIATE_LOCK, 'wait_entry', 'bl'),         # at the start of Present
     (0x11aa0b84, '00013fd6', 'capabilities_entry', 'bl'),     # blr x8: vkGet...CapabilitiesKHR
+    (0x11afdc58, PLACE_MAIN_THREAD, 'place_main_thread', 'bl'),  # as the game's main thread starts
+    (0x11ad48e0, MMAP, 'big_table', 'bl'),                    # in sn_dispatch_add
+    (0x11ad4e10, MMAP, 'big_table', 'bl'),                    # in sn_dispatch_add_nat_table
+    (0x09e32518, '54fc9fc8', 'native_call_entry', 'b'),       # stlr x20, [x2]
+    (0x09e325dc, '48fc9fc8', 'state_call_entry', 'b'),        # stlr x8, [x2]
+    (0x09ee2e34, '48fc9fc8', 'state_jump_entry', 'b'),        # stlr x8, [x2]
+    (0x11a4c8bc, 'fd7bbea9', 'span_entry', 'b'),              # stp x29, x30 in sn_pass_span
 )
 # (address, instruction before, instruction after)
 PATCHES = (
@@ -59,7 +68,7 @@ def build():
     clang = tool('clang')
     with tempfile.TemporaryDirectory() as work:
         objects = []
-        for source in ('entry.S', 'pacing.c', 'screen.c'):
+        for source in ('entry.S', 'pacing.c', 'screen.c', 'boost.c'):
             objects.append(os.path.join(work, source + '.o'))
             subprocess.run([clang, '--target=aarch64-linux-android29', '-O2', '-ffreestanding',
                             '-fno-pic', '-fno-pie', '-fno-builtin', '-fno-stack-protector',
@@ -85,6 +94,7 @@ def build():
             if parts[-2] in 'bB' and len(parts) == 4:          # a variable and its size
                 assert int(parts[0], 16) + int(parts[1], 16) <= STATE_END, parts
     assert symbols['present_entry'] == CAVE, hex(symbols['present_entry'])
+    assert symbols['main_thread'] == STATE, hex(symbols['main_thread'])
     for section, (start, end) in CAVES.items():
         assert start + len(code[section]) <= end, (section, hex(len(code[section])))
     return code, symbols
@@ -123,4 +133,4 @@ def patch(data, file_offset):
     size, = struct.unpack_from('<Q', data, last + 40)
     assert start + size in (BSS_END, STATE_END), hex(start + size)
     struct.pack_into('<Q', data, last + 40, STATE_END - start)
-    print(f'  frame pacing, self-adjusting limit, background pause, screen images ({sum(map(len, code.values()))} bytes of code)')
+    print(f'  frame pacing, self-adjusting limit, background pause, screen images, large pages ({sum(map(len, code.values()))} bytes of code)')
