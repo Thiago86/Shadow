@@ -52,6 +52,7 @@ static inline int watch(int *at, int old)
 }
 #endif
 #include "../native/sync.c"
+#include "../native/perf/helper.h"
 #undef gettid
 #undef pthread_self
 #undef pthread_mutex_lock
@@ -499,6 +500,12 @@ static void limits(void)
     close_handle(s);
 }
 
+static void *helper(void *none)
+{
+    wake_for_main(&shared);
+    return none;
+}
+
 int main(int argc, char **argv)
 {
     scale = argc > 1 ? atoi(argv[1]) : 1;
@@ -507,9 +514,15 @@ int main(int argc, char **argv)
 #else
     is_main = 1;
 #endif
-    for (int with = 0; with < 2; with++) {
-        printf("-- %s\n", with ? "with the table of handles" : "without the table of handles");
-        if (with) handle_slots = calloc(SLOTS, 8);
+    for (int with = 0; with < 3; with++) {
+        static const char *const kinds[] = {"without the table of handles", "with it", "and with a helper that wakes"};
+        printf("-- %s\n", kinds[with]);
+        if (with == 2) {
+            pthread_t thread;
+            pthread_create(&thread, 0, helper, 0);
+            while (!__atomic_load_n(&shared.helper, __ATOMIC_ACQUIRE)) usleep(100);
+        }
+        if (with == 1) handle_slots = calloc(SLOTS, 8);
         taken = 0, passes = 0, guarded = 0, counted = counted_too = 0;
         limits();
         job_queue();
@@ -524,5 +537,6 @@ int main(int argc, char **argv)
     }
     printf("system calls: %ld waits, %ld wakes, %ld wakes for nobody\n", (long)futex_waits, (long)futex_wakes, (long)futex_empty);
     printf("main thread: %u waits, %u asleep, %u signals, %u wakes\n", shared.main.waits, shared.main.sleeps, shared.main.signals, shared.main.wakes);
+    printf("helper: woke %u, %s\n", shared.woken, shared.woken == shared.pushed ? "none left" : "SOME LEFT");
     return bad;
 }

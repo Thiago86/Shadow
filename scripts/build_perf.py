@@ -12,7 +12,7 @@ import tempfile
 
 from pacing import NATIVE, tool
 
-FLAGS = ['--target=aarch64-linux-android29', '-O2', '-fPIC', '-ffreestanding', '-fno-builtin',
+FLAGS = ['--target=aarch64-linux-android29', '-march=armv8.2-a+rcpc', '-O2', '-fPIC', '-ffreestanding', '-fno-builtin',
          '-fno-stack-protector', '-fno-unwind-tables', '-fno-asynchronous-unwind-tables',
          '-fvisibility=default', '-Wall', '-Wextra']
 

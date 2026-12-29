@@ -25,6 +25,8 @@ extern long read(int file, void *to, unsigned long size);
 extern int close(int file);
 extern int getpid(void);
 extern const char *strstr(const char *text, const char *part);
+#include "../arm.h"
+#include "helper.h"
 
 #define SIGPROF 27
 #ifndef SYS_TIMER_CREATE                            /* 64-bit ARM */
@@ -224,6 +226,13 @@ static void report(uint32_t group, long all, const char *title, int lines)
     }
     if (n > 50) __android_log_write(4, "SekiroNative", text);
     for (long j = 0; j < 4096; j++) found[j].hits = 0;
+}
+
+/* Java's thread "Waker" stays in here. */
+void Java_com_sekironative_port_Cores_wakeForMain(Env env, void *self)
+{
+    (void)env, (void)self;
+    if (shared()) wake_for_main(shared());
 }
 
 /* The game's main thread, 0 until it runs. */

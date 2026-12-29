@@ -4,7 +4,7 @@
     .global present_entry, create_device_entry, limiter_entry, menu_tail_entry
     .global wait_entry, capabilities_entry
     .global native_call_entry, state_call_entry, state_jump_entry, span_entry
-    .global wait_times, forget_entry, segment_entry, sampler_entry
+    .global wait_times, forget_entry, segment_entry, sampler_entry, job_entry
 
 // in place of "blr x8" in dxgi::Present: x0 queue, x1 VkPresentInfoKHR*, x8 vkQueuePresentKHR
 present_entry:
@@ -128,3 +128,16 @@ sampler_entry:
     fmov    s31, #2.0
     fmin    s3, s3, s31
 1:  ret
+
+// in place of "ldr w10, [x24, #0x28]" in the game's f_142654bd0, where the main thread waits for a
+// group of jobs: w10 is how many are not done yet. It read that as fast as it could, which kept
+// taking the memory line from the threads that do the jobs. Now it sleeps until one writes there.
+job_entry:
+    add     x16, x24, #0x28
+    tst     x16, #3
+    b.ne    1f
+    ldaxr   w10, [x16]
+    cbz     w10, 2f
+    wfe
+1:  ldr     w10, [x16]
+2:  ret

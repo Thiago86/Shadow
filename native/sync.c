@@ -54,9 +54,6 @@ typedef struct Node { struct Node *child[2], *parent; uint64_t black, handle; Ob
 #define NOT_YET 0x102u                      /* WAIT_TIMEOUT */
 #define FAILED 0xffffffffu
 #define SLOTS 1024
-#ifndef FUTEX
-#define FUTEX 98                            /* the system call */
-#endif
 
 /* libsekiro.so and libc, placed by pacing.ld */
 extern int kernel_lock[], handle_lock[];                    /* std::mutex */
@@ -74,6 +71,7 @@ extern void add_waiter(Waiter ***vector, Waiter **waiter);  /* std::vector::push
 extern int64_t *wait_times(void);                           /* entry.S: this thread's, ns */
 
 extern Shared shared;
+#include "arm.h"
 
 uint64_t *handle_slots;                     /* SLOTS of them, from boost.c */
 uint64_t main_thread_pointer;
@@ -84,21 +82,7 @@ uint64_t main_thread_pointer;
 #define SWAP(at, value) __atomic_exchange_n(at, value, __ATOMIC_ACQ_REL)
 #define COUNT(what) do { if (on_main()) shared.main.what++; } while (0)
 
-#ifdef __aarch64__                          /* scripts/synctest.c has its own */
-static inline uint64_t ticks(void)
-{
-    uint64_t t;
-    __asm__ volatile("isb\n\tmrs %0, cntvct_el0" : "=r"(t));
-    return t;
-}
-
-static inline uint64_t ticks_per_second(void)
-{
-    uint64_t t;
-    __asm__("mrs %0, cntfrq_el0" : "=r"(t));
-    return t;
-}
-
+#ifdef __aarch64__                          /* as in arm.h */
 static inline int on_main(void)
 {
     uint64_t t;
@@ -109,16 +93,6 @@ static inline int on_main(void)
 static inline void moment(void)             /* some 10 ns */
 {
     __asm__ volatile("isb");
-}
-
-/* The value at `at`. If it is still `old`, first waits in the processor's low-power state for
- * another core to write there; the kernel's timer ends that after 0.1 ms at the latest. */
-static inline int watch(int *at, int old)
-{
-    int value;
-    __asm__ volatile("ldaxr %w0, %1\n\tcmp %w0, %w2\n\tb.ne 1f\n\twfe\n\tldapr %w0, %1\n1:"
-                     : "=&r"(value) : "Q"(*at), "r"(old) : "cc", "memory");
-    return value;
 }
 #endif
 
@@ -248,6 +222,30 @@ __attribute__((noinline)) static Waiter *grant(Object *o)
     return granted;
 }
 
+/* Waking a thread is a system call of some 25 us, and the main thread woke nearly 200 a frame.
+ * A helper on one of the slow cores (native/perf) does it instead, if it keeps up. Waking a
+ * thread twice, or one that went on already, does nothing. */
+__attribute__((noinline)) static void main_wakes(int *at)
+{
+    uint32_t n = shared.pushed;
+    if (READ(&shared.helper) == HELPER_AWAKE && n - ACQUIRE(&shared.woken) < 8) {
+        WRITE(&shared.to_wake[n % 16], at);
+        __atomic_store_n(&shared.pushed, n + 1, __ATOMIC_RELEASE);
+        __atomic_thread_fence(__ATOMIC_SEQ_CST);
+        if (READ(&shared.helper) == HELPER_AWAKE) return;
+    }
+    futex(at, 1, 1, 0);
+    int asleep = HELPER_ASLEEP;
+    if (__atomic_compare_exchange_n(&shared.helper, &asleep, HELPER_AWAKE, 0, __ATOMIC_ACQ_REL, __ATOMIC_RELAXED))
+        futex(&shared.helper, 1, 1, 0);
+}
+
+/* Before the main thread waits: what the helper has not got to yet. */
+__attribute__((noinline)) static void help_helper(void)
+{
+    for (uint32_t i = ACQUIRE(&shared.woken); i != shared.pushed; i++) futex(shared.to_wake[i % 16], 1, 1, 0);
+}
+
 /* Without the lock. A granted thread may be gone as soon as its state is written. */
 __attribute__((noinline)) static void wake(Waiter *w)
 {
@@ -256,7 +254,8 @@ __attribute__((noinline)) static void wake(Waiter *w)
         Waiter *next = w->next;
         if (SWAP(&w->state, GRANTED) == ASLEEP) {
             COUNT(wakes);
-            futex(&w->state, 1, 1, 0);
+            if (on_main()) main_wakes(&w->state);
+            else futex(&w->state, 1, 1, 0);
         }
         w = next;
     }
@@ -340,6 +339,7 @@ uint32_t wait_objects(uint32_t n, const uint64_t *handles, int all, uint32_t tim
         for (uint32_t i = 0; i < n; i++) add_waiter(&objects[i]->first, &self);
         unlock();
         COUNT(waits);
+        if (on_main()) help_helper();
         uint64_t start = ticks();
         result = sleep_until_granted(&me, start, timeout);
         uint64_t second = ticks_per_second(), took = ticks() - start;

@@ -30,7 +30,7 @@ STATE, STATE_END = 0x12361000, 0x12362000   # the variables (pacing.ld)
 BSS_END = 0x123601a8                # where the engine's own end
 
 SN_LOG, MENU_TAIL, IMMEDIATE_LOCK = 0x11ad933c, 0x11b0a73c, 0xa2cbe30
-MMAP, PLACE_MAIN_THREAD = 0x11b3e5d0, 0x11adf51c
+MMAP, PLACE_MAIN_THREAD, SYSCONF = 0x11b3e5d0, 0x11adf51c, 0x11b3e5f0
 
 # (address, instruction before, entry point, 'b' or 'bl'); a number stands for a branch to it
 HOOKS = (
@@ -50,8 +50,13 @@ HOOKS = (
     (0x11a4c8bc, 'fd7bbea9', 'span_entry', 'b'),              # stp x29, x30 in sn_pass_span
     (0x0a41e13c, '741640f9', 'forget_entry', 'b'),            # ldr x20, [x19, #0x28] in CloseHandle
     (0x11a79824, '636542bd', 'sampler_entry', 'bl'),          # ldr s3, [x11, #0x264]
+    (0x09e313f4, '0a2b40b9', 'job_entry', 'bl'),              # ldr w10, [x24, #0x28]
     (0x09f8c470, 'c0023fd6', 'segment_entry', 'b'),           # blr x22 in begin_segment
 )
+# where GetSystemInfo and the like ask for the number of processors
+HOOKS += tuple((address, SYSCONF, 'processors', 'bl') for address in (
+    0x11aeb7d0, 0x11af070c, 0x11af07a4, 0x11af08f0, 0x11af0b88, 0x11af0c94, 0x11af0da4, 0x11af0e78,
+    0x11af1010, 0x11af10e8, 0x11af1158, 0x11af11b8, 0x11af120c))
 # the same, for functions of the engine that native/sync.c and native/pools.c have new versions of
 REPLACED = (
     (0x09e47b90, 'fd7bbaa9', 'wait_objects', 'b'),
@@ -75,6 +80,12 @@ PATCHES = (
     # ovl::draw: the buttons' texture is as large as the screen's images, not half (asr #1 -> #0)
     (0x09f897c0, '087d0113', '087d0013'),
     (0x09f897c8, '297d0113', '297d0013'),
+    # dxgi::Present: the times for the log every 100 frames, not every 600 (b.hi -> nop)
+    (0x11aa06a8, 'a8160054', '1f2003d5'),
+    # the resolutions in the menu: 360, 480, 576 and 720 instead of 480, 576, 648 and 720
+    (0x013d0a90, 'e0010000', '68010000'),
+    (0x013d0a94, '40020000', 'e0010000'),
+    (0x013d0a98, '88020000', '40020000'),
 )
 
 

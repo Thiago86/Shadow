@@ -31,6 +31,7 @@ extern int open(const char *path, int flags);
 extern long read(int file, void *to, unsigned long size);
 extern int close(int file);
 extern int gettid(void);
+extern long sysconf(int what);
 extern int snprintf(char *to, unsigned long size, const char *format, ...);
 extern void sn_log(const char *format, ...);
 
@@ -157,6 +158,17 @@ static void share_cores(void)
     sn_render_cores[0] = fast;
     sched_setaffinity(0, sizeof fast, &fast);
     sn_log("boost: cores %lx for the main thread, %lx for the others", fast, all);
+}
+
+/* In place of sysconf where the game asks how many processors the PC has. It starts one thread
+ * less than that for drawing and two less for its jobs, and the main thread waits for them all.
+ * With four fast cores and four slow ones it had 13, half of them on the slow ones. Each drawing
+ * thread's part also makes the GPU save and load the whole picture once more. Now there are as
+ * many drawing threads as fast cores. */
+long processors(int what)
+{
+    int fast = __builtin_popcountll(shared.fast_cores), all = __builtin_popcountll(shared.all_cores);
+    return fast && fast + 1 < all ? fast + 1 : sysconf(what);
 }
 
 /* In place of sn_place_main_thread, called by the game's main thread before the game starts. */

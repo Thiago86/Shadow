@@ -45,6 +45,7 @@ munmap = 0x11b3e5e0;
 mprotect = 0x11b3e600;
 madvise = 0x11b3e9e0;
 syscall = 0x11b3ea50;
+sysconf = 0x11b3e5f0;
 open = 0x11b3e3d0;
 read = 0x11b3e960;
 close = 0x11b3e980;

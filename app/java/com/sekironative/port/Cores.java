@@ -13,9 +13,11 @@ import java.util.Arrays;
  * Rounds are saved, so closing the game in the middle does not start it over.
  */
 final class Cores {
-    static final String[] PLANS = {"all cores for all", "one for the main thread alone", "drawing on the fast ones"};
+    static final String[] PLANS = {"all cores for all", "one for the main thread alone",
+            "drawing and jobs on the fast ones", "both"};
+    private static final String WAKER = "Waker";
     private static final int MOMENT = 2000, SETTLE = 300, ROUNDS = 6;
-    private static final String KEPT = "cores_plan", TRIED = "cores_rounds";
+    private static final String KEPT = "cores_plan_2", TRIED = "cores_rounds_2";
 
     private final SharedPreferences prefs;
     private final double[][] rates = new double[PLANS.length][ROUNDS];
@@ -26,6 +28,9 @@ final class Cores {
     Cores(Context context) {
         prefs = context.getSharedPreferences("fixes", Context.MODE_PRIVATE);
     }
+
+    /** Wakes threads for the game's main thread, and never returns (native/perf/helper.h). */
+    private static native void wakeForMain();
 
     private static native int rate();
 
@@ -63,6 +68,17 @@ final class Cores {
         done = which(false) == 0;               // the usual one or two fast cores: nothing to try
         int kept = prefs.getInt(KEPT, -1);
         if (done) return;
+        final long slow = which(true) & ~which(false);
+        Thread waker = new Thread(WAKER) {
+            @Override
+            public void run() {
+                android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_URGENT_DISPLAY);
+                if (slow != 0) place(new int[] {android.os.Process.myTid()}, slow);
+                wakeForMain();
+            }
+        };
+        waker.setDaemon(true);
+        waker.start();
         if (kept < 0 || kept >= PLANS.length) {
             for (String line : prefs.getString(TRIED, "").split(";")) {
                 String[] numbers = line.split(",");
@@ -113,22 +129,23 @@ final class Cores {
     private void use(int next, int main) {
         plan = next;
         long fast = which(false), all = which(true), own = Long.highestOneBit(fast);
-        long rest = next == 1 ? all & ~own : all, render = fast & rest;
+        boolean alone = next == 1 || next == 3, near = next >= 2;
+        long rest = alone ? all & ~own : all, render = fast & rest;
         String[] ids = new File("/proc/self/task").list();
         if (ids == null) return;
-        int[] drawing = new int[ids.length], presenting = new int[ids.length], others = new int[ids.length];
-        int d = 0, p = 0, o = 0;
+        int[] working = new int[ids.length], presenting = new int[ids.length], others = new int[ids.length];
+        int w = 0, p = 0, o = 0;
         for (String text : ids) {
             int id = Integer.parseInt(text);
             String name = PerfLog.line("/proc/self/task/" + text + "/comm");
-            if (id == main) continue;
-            if (name.startsWith("GXWorker")) drawing[d++] = id;
+            if (id == main || name.equals(WAKER)) continue;
+            if (name.startsWith("GXWorker") || name.startsWith("FD4JobWorker")) working[w++] = id;
             else if (name.startsWith("GXRender")) presenting[p++] = id;
             else others[o++] = id;
         }
         placeLater(render, rest);
-        place(new int[] {main}, next == 1 ? own : fast);
-        place(Arrays.copyOf(drawing, d), next == 2 ? fast : rest);
+        place(new int[] {main}, alone ? own : fast);
+        place(Arrays.copyOf(working, w), near ? render : rest);
         place(Arrays.copyOf(presenting, p), render);
         place(Arrays.copyOf(others, o), rest);
     }
