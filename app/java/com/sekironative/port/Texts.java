@@ -8,10 +8,12 @@ final class Texts {
     static final String[] PLAY = {"JOGAR", "JUGAR", "PLAY"};
     static final String[] FOLDER = {"SELECIONAR PASTA", "ELEGIR CARPETA", "SELECT FOLDER"};
     static final String[] FOUND = {"Jogo encontrado", "Juego encontrado", "Game found"};
-    static final String[] OTHER_APK = {
-        "Celular Xiaomi: use o APK para Xiaomi",
-        "Movil Xiaomi: usa el APK para Xiaomi",
-        "Xiaomi phone: use the APK for Xiaomi"};
+    static final String[] OLD_APP = {
+        "O app antigo ainda esta instalado e e mais lento. Remover?\n\nO jogo e os saves ficam na pasta Sekiro.",
+        "La app antigua sigue instalada y es mas lenta. Quitarla?\n\nEl juego y las partidas quedan en la carpeta Sekiro.",
+        "The old app is still installed and is slower. Remove it?\n\nThe game and saves stay in the Sekiro folder."};
+    static final String[] REMOVE = {"REMOVER", "QUITAR", "REMOVE"};
+    static final String[] LATER = {"AGORA NAO", "AHORA NO", "NOT NOW"};
     static final String[] MISSING = {
         "sekiro.exe nao encontrado na pasta Sekiro",
         "No se encontro sekiro.exe en la carpeta Sekiro",

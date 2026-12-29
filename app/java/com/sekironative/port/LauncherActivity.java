@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.NativeActivity;
 import android.content.Context;
+import android.content.DialogInterface;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
@@ -55,6 +56,22 @@ public class LauncherActivity extends Activity implements SensorEventListener {
         screen = new Screen(this);
         setContentView(screen);
         sensors = (SensorManager) getSystemService(Context.SENSOR_SERVICE);
+        if (saved == null && Phone.hasOldApp(this)) offerRemoval();
+    }
+
+    /** Two icons that look the same are easily mixed up. Android asks once more before it removes. */
+    private void offerRemoval() {
+        int language = Texts.language(this);
+        new AlertDialog.Builder(this)
+                .setMessage(Texts.OLD_APP[language])
+                .setPositiveButton(Texts.REMOVE[language], new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        startActivity(new Intent(Intent.ACTION_DELETE, Uri.parse("package:" + Phone.OLD_APP)));
+                    }
+                })
+                .setNegativeButton(Texts.LATER[language], null)
+                .show();
     }
 
     @Override
@@ -114,7 +131,7 @@ public class LauncherActivity extends Activity implements SensorEventListener {
                 "/storage/emulated/0/Sekiro/game/sekiro.exe"}) {
             File exe = new File(path);
             if (!exe.isFile()) continue;
-            return exe.length() != EXE_SIZE ? Texts.WRONG_VERSION : Phone.otherApk(this) ? Texts.OTHER_APK : Texts.FOUND;
+            return exe.length() != EXE_SIZE ? Texts.WRONG_VERSION : Texts.FOUND;
         }
         return Texts.MISSING;
     }

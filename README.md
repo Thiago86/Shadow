@@ -157,9 +157,8 @@ Shadow/
    ```bash
    python3 scripts/build.py apk_decompiled SekiroNative.apk
    ```
-   Add `--xiaomi` to also get `SekiroNative_Xiaomi.apk`. Xiaomi, Redmi and POCO phones are known to
-   limit the processor by the app's internal name; that APK carries the name of a benchmark app and
-   is otherwise the same. It installs next to the normal one and uses the same game folder and saves.
+   The app's internal name is that of a benchmark app, because Xiaomi, Redmi and POCO phones are known
+   to limit the processor by it.
 
 ### Technical notes
 
@@ -327,10 +326,8 @@ Shadow/
    ```bash
    python3 scripts/build.py apk_decompiled SekiroNative.apk
    ```
-   Com `--xiaomi` sai também o `SekiroNative_Xiaomi.apk`. Celulares Xiaomi, Redmi e POCO são
-   conhecidos por limitar o processador conforme o nome interno do app; esse APK leva o nome de um app
-   de benchmark e no resto é igual. Ele instala ao lado do normal e usa a mesma pasta do jogo e os
-   mesmos saves.
+   O nome interno do app é o de um app de benchmark, porque celulares Xiaomi, Redmi e POCO são
+   conhecidos por limitar o processador conforme esse nome.
 
 ### Notas tecnicas
 

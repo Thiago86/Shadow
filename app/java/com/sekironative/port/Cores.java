@@ -10,11 +10,12 @@ import java.util.Arrays;
  * Which cores the game's threads use, on phones with three or more equally fast ones. What is best
  * depends on how the phone's system hands out its cores. So the first time the game is played this
  * tries the PLANS in turn, for a few seconds each, and keeps the one that draws the most frames.
+ * Rounds are saved, so closing the game in the middle does not start it over.
  */
 final class Cores {
     static final String[] PLANS = {"all cores for all", "one for the main thread alone", "drawing on the fast ones"};
-    private static final int MOMENT = 2500, SETTLE = 400, ROUNDS = 10;
-    private static final String KEPT = "cores_plan";
+    private static final int MOMENT = 2000, SETTLE = 300, ROUNDS = 6;
+    private static final String KEPT = "cores_plan", TRIED = "cores_rounds";
 
     private final SharedPreferences prefs;
     private final double[][] rates = new double[PLANS.length][ROUNDS];
@@ -61,7 +62,16 @@ final class Cores {
         started = true;
         done = which(false) == 0;               // the usual one or two fast cores: nothing to try
         int kept = prefs.getInt(KEPT, -1);
-        if (done || kept < 0 || kept >= PLANS.length) return;
+        if (done) return;
+        if (kept < 0 || kept >= PLANS.length) {
+            for (String line : prefs.getString(TRIED, "").split(";")) {
+                String[] numbers = line.split(",");
+                if (numbers.length != PLANS.length || rounds == ROUNDS - 1) continue;
+                for (int i = 0; i < PLANS.length; i++) rates[i][rounds] = Double.parseDouble(numbers[i]);
+                rounds++;
+            }
+            return;
+        }
         done = true;
         use(kept, main);
         PerfLog.log("cores: " + PLANS[kept] + ", as tried before");
@@ -74,8 +84,17 @@ final class Cores {
             if (rate <= 0) return;              // loading
             sum += rate;
         }
-        for (int i = 0; i < PLANS.length; i++) rates[i][rounds] = round[i] * PLANS.length / sum;
-        if (++rounds < ROUNDS) return;
+        StringBuilder line = new StringBuilder(), fps = new StringBuilder("cores: round " + (rounds + 1) + ":");
+        for (int i = 0; i < PLANS.length; i++) {
+            rates[i][rounds] = round[i] * PLANS.length / sum;
+            line.append(i > 0 ? "," : "").append(rates[i][rounds]);
+            fps.append(' ').append(Math.round(round[i] / 100) / 10.0);
+        }
+        PerfLog.log(fps.append(" frames/s").toString());
+        if (++rounds < ROUNDS) {
+            prefs.edit().putString(TRIED, prefs.getString(TRIED, "") + line + ";").apply();
+            return;
+        }
         done = true;
         int best = 0;
         double[] share = new double[PLANS.length];
@@ -83,7 +102,7 @@ final class Cores {
         for (int i = 0; i < PLANS.length; i++) {
             Arrays.sort(rates[i]);
             share[i] = (rates[i][ROUNDS / 2 - 1] + rates[i][ROUNDS / 2]) / 2;
-            if (share[i] > share[best] + 0.01) best = i;
+            if (share[i] > share[best] + 0.02) best = i;
             text.append(' ').append(PLANS[i]).append(' ').append(Math.round(share[i] * 1000) / 10.0).append("%,");
         }
         use(best, main);

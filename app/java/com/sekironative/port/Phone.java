@@ -8,23 +8,26 @@ import android.util.Log;
 
 import java.util.Locale;
 
-/**
- * Xiaomi, Redmi and POCO phones. Their system decides by an app's internal name how fast the
- * processor may run for it, and an app cannot change its own. So there is a second APK for them,
- * the same but for the name, which is that of a benchmark app (scripts/build.py --xiaomi).
- */
+/** What the log says about the phone, and the app this one replaces. */
 final class Phone {
     private static final String[] MODES = {"POWER_PERFORMANCE_MODE_OPEN", "POWER_SAVE_MODE_OPEN", "power_mode",
             "speed_mode"};
 
-    static boolean xiaomi() {
+    private static boolean xiaomi() {
         String maker = (Build.MANUFACTURER + " " + Build.BRAND).toLowerCase(Locale.ROOT);
         return maker.contains("xiaomi") || maker.contains("redmi") || maker.contains("poco");
     }
 
-    /** Whether the other APK is the one for this phone. */
-    static boolean otherApk(Context context) {
-        return xiaomi() && context.getPackageName().equals("com.sekironative.port");
+    /** The app under its name up to v0.42. It would go on with the old code next to this one. */
+    static final String OLD_APP = "com.sekironative.port";
+
+    static boolean hasOldApp(Context context) {
+        try {
+            context.getPackageManager().getPackageInfo(OLD_APP, 0);
+            return !context.getPackageName().equals(OLD_APP);
+        } catch (PackageManager.NameNotFoundException e) {
+            return false;
+        }
     }
 
     static void log(Context context) {
@@ -44,6 +47,7 @@ final class Phone {
                 // not for apps on this version
             }
         }
+        if (hasOldApp(context)) text.append(", old app still installed");
         Log.i("SekiroNative", text.toString());
     }
 }

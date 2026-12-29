@@ -9,12 +9,7 @@ Requirements:
 - Python 3.6+
 
 Usage:
-    python3 build.py <decompiled_dir> <output.apk> [--keystore path] [--xiaomi]
-
---xiaomi also writes <output>_Xiaomi.apk. Xiaomi, Redmi and POCO phones are known to decide by an
-app's internal name how fast the processor may run, and to hold benchmark apps back less. That APK
-is the same but for its internal name, which is that of one, and the name under its icon. It
-installs next to the other; both use the same game folder and saves.
+    python3 build.py <decompiled_dir> <output.apk> [--keystore path]
 """
 
 import argparse
@@ -51,23 +46,6 @@ def patch_manifest(data: bytearray) -> int:
         p = data.find(old_s, p + len(new_s))
 
     return patched
-
-
-# the internal name and the one under the icon, and those of the APK for Xiaomi phones
-NAMES = (('com.sekironative.port', 'com.ludashi.benchmark'), ('Sekiro Native', 'Sekiro Xiaomi'))
-
-
-def rename(manifest: bytes) -> bytes:
-    """Changes the app's names in the binary manifest, but not the names of its classes."""
-    for old, new in NAMES:
-        assert len(old) == len(new)
-        size = len(old)
-        utf8 = [bytes([size, size]) + name.encode() + b'\0' for name in (old, new)]
-        utf16 = [struct.pack('<H', size) + (name + '\0').encode('utf-16-le') for name in (old, new)]
-        before, after = utf8 if utf8[0] in manifest else utf16
-        assert manifest.count(before) == 1, old
-        manifest = manifest.replace(before, after)
-    return manifest
 
 
 def patch_native_library(data: bytearray) -> dict:
@@ -226,7 +204,6 @@ def main():
     parser.add_argument('--keystore', default='sekiro_key2.jks', help='Keystore file')
     parser.add_argument('--ks-pass', default='android', help='Keystore password')
     parser.add_argument('--key-alias', default='sekiro', help='Key alias')
-    parser.add_argument('--xiaomi', action='store_true', help='Also build the APK for Xiaomi phones')
     args = parser.parse_args()
 
     print("=" * 60)
@@ -263,17 +240,8 @@ def main():
 
     os.remove(raw_apk)
 
-    outputs = [(args.output, entries)]
-    if args.xiaomi:
-        renamed = [(info, rename(raw) if info.filename == 'AndroidManifest.xml' else raw) for info, raw in entries]
-        outputs.append((os.path.splitext(args.output)[0] + '_Xiaomi.apk', renamed))
-    for output, entries in outputs:
-        finish(entries, output, args)
-
-
-def finish(entries, output, args):
     # Step 3: Build aligned ZIP
-    n_entries = build_aligned_zip(entries, output)
+    n_entries = build_aligned_zip(entries, args.output)
     print(f"  ZIP rebuilt with {n_entries} entries, .so page-aligned")
 
     # Step 4: Sign
@@ -284,7 +252,7 @@ def finish(entries, output, args):
         '--ks-key-alias', args.key_alias,
         '--ks-pass', f'pass:{args.ks_pass}',
         '--key-pass', f'pass:{args.ks_pass}',
-        output
+        args.output
     ], capture_output=True, text=True)
     if result.returncode != 0:
         print(f"ERROR: apksigner failed:\n{result.stderr}")
@@ -293,16 +261,16 @@ def finish(entries, output, args):
     # Step 5: Verify
     print("\n[4/4] Verifying...")
     result = subprocess.run(
-        ['apksigner', 'verify', output],
+        ['apksigner', 'verify', args.output],
         capture_output=True, text=True
     )
     if result.returncode == 0:
-        size = os.path.getsize(output)
+        size = os.path.getsize(args.output)
         print(f"  Verified OK: {size / 1024 / 1024:.1f} MB")
     else:
         print(f"  WARNING: Verification failed: {result.stderr}")
 
-    print(f"\nDone! APK: {output}")
+    print(f"\nDone! APK: {args.output}")
 
 
 if __name__ == '__main__':

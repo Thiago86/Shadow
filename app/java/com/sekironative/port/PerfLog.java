@@ -17,14 +17,14 @@ import java.util.Map;
 /**
  * Every 10 seconds, writes to the log how hot the phone is, the clock its cores run at and may
  * run at, the threads that use the most CPU, the frame rate, what the game's main thread does with
- * its time, and the memory. During play it also samples, for 10 of every 40 seconds, which
+ * its time, and the memory. During play it also samples, for 10 of every 20 seconds, which
  * functions the threads are in (native/perf). It has its own low priority thread, so the game's
  * threads never wait for these reads. In between, Cores finds the best cores for the threads.
  */
 final class PerfLog extends Thread {
     private static final int SECONDS = 10, SHOWN = 10;
     /** Samples are taken for one interval in this many, and this often at most. */
-    private static final int PROFILE_EVERY = 4, PROFILES = 10;
+    private static final int PROFILE_EVERY = 2, PROFILES = 10;
     private static final boolean NATIVE = load();
 
     private final Context context;
