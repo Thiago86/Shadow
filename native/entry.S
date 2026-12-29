@@ -4,7 +4,7 @@
     .global present_entry, create_device_entry, limiter_entry, menu_tail_entry
     .global wait_entry, capabilities_entry
     .global native_call_entry, state_call_entry, state_jump_entry, span_entry
-    .global wait_times, forget_entry, segment_entry
+    .global wait_times, forget_entry, segment_entry, sampler_entry
 
 // in place of "blr x8" in dxgi::Present: x0 queue, x1 VkPresentInfoKHR*, x8 vkQueuePresentKHR
 present_entry:
@@ -115,3 +115,16 @@ segment_entry:
     cbnz    w0, 1f
     b       segment_ready
 1:  b       segment_failed
+
+// in place of "ldr s3, [x11, #0x264]" in d3d::CreateSamplerState: the most anisotropy a sampler may
+// have. On mid-range phones (boost.c) 2 instead of the game's 4: it is a large part of what
+// drawing the scene costs their GPU.
+sampler_entry:
+    ldr     s3, [x11, #0x264]
+    adrp    x16, shared
+    add     x16, x16, :lo12:shared
+    ldr     x16, [x16, #32]             // fast_cores
+    cbz     x16, 1f
+    fmov    s31, #2.0
+    fmin    s3, s3, s31
+1:  ret

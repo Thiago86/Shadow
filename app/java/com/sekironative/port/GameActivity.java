@@ -54,7 +54,8 @@ public class GameActivity extends NativeActivity implements View.OnClickListener
      */
     private void lightProfile() {
         SharedPreferences prefs = getSharedPreferences("fixes", MODE_PRIVATE);
-        if (prefs.getBoolean("light_profile", false)) return;
+        boolean first = !prefs.getBoolean("light_profile", false), second = !prefs.getBoolean("light_profile_2", false);
+        if (!first && !second) return;
         int fastest = 0;
         for (int i = 0; i < 16; i++) {
             try (BufferedReader in = new BufferedReader(new FileReader(
@@ -68,7 +69,8 @@ public class GameActivity extends NativeActivity implements View.OnClickListener
         if (fastest < 2800000) {
             String[][] settings = {{"fps_cap", "30"}, {"resolution_h", "480"}, {"texture_scale", "25"},
                     {"grass", "1"}, {"shadows", "0"}};
-            for (String[] setting : settings) {
+            String[][] later = {{"lod_scale", "60"}};               // since v0.44: simpler models from nearer
+            for (String[] setting : first ? settings : later) {
                 try (FileWriter out = new FileWriter(new File(getExternalFilesDir(null), setting[0]))) {
                     out.write(setting[1] + "\n");
                 } catch (IOException e) {
@@ -78,7 +80,8 @@ public class GameActivity extends NativeActivity implements View.OnClickListener
             }
         }
         Log.i(TAG, "processador ate " + fastest / 1000 + " MHz, perfil leve: " + (fastest < 2800000));
-        prefs.edit().putBoolean("light_profile", true).apply();
+        prefs.edit().putBoolean(first ? "light_profile" : "light_profile_2", true).apply();
+        if (first) lightProfile();
     }
 
     /** First run: 60 FPS, the PC game's own limit (the engine's default is 120). A later choice is kept. */

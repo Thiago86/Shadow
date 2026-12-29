@@ -49,6 +49,7 @@ HOOKS = (
     (0x09ee2e34, '48fc9fc8', 'state_jump_entry', 'b'),        # stlr x8, [x2]
     (0x11a4c8bc, 'fd7bbea9', 'span_entry', 'b'),              # stp x29, x30 in sn_pass_span
     (0x0a41e13c, '741640f9', 'forget_entry', 'b'),            # ldr x20, [x19, #0x28] in CloseHandle
+    (0x11a79824, '636542bd', 'sampler_entry', 'bl'),          # ldr s3, [x11, #0x264]
     (0x09f8c470, 'c0023fd6', 'segment_entry', 'b'),           # blr x22 in begin_segment
 )
 # the same, for functions of the engine that native/sync.c and native/pools.c have new versions of

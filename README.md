@@ -113,7 +113,8 @@ Shadow/
     build_perf.py           - Compiles the sampling profiler that writes to the log
     phone.py, *test.py      - Tests that run the patched library in an ARM64 emulator
     *test.c                 - Tests that run parts of the added code on a PC
-  native/                   - C and assembly code added to the library
+    fix_light_shader.py     - Builds the light shader for the APK from native/light.frag
+  native/                   - C and assembly code added to the library, and the light shader
   icons/
     sekiro_icon.png         - App icon (512x512)
 ```
@@ -282,7 +283,8 @@ Shadow/
     build_perf.py           - Compila o medidor de desempenho que grava no log
     phone.py, *test.py      - Testes que rodam a biblioteca modificada em um emulador ARM64
     *test.c                 - Testes que rodam partes do código acrescentado em um PC
-  native/                   - Código C e assembly acrescentado à biblioteca
+    fix_light_shader.py     - Gera o shader de luz do APK a partir de native/light.frag
+  native/                   - Código C e assembly acrescentado à biblioteca, e o shader de luz
   icons/
     sekiro_icon.png         - Icone do app (512x512)
 ```
