@@ -31,6 +31,7 @@ public class GameActivity extends NativeActivity implements View.OnClickListener
     @Override
     protected void onCreate(Bundle saved) {
         startLog();
+        Phone.log(this);
         lightProfile();
         defaultFpsCap();
         dynamicLightsOff();
@@ -48,7 +49,8 @@ public class GameActivity extends NativeActivity implements View.OnClickListener
 
     /**
      * Phones below the flagship range (no core reaching 2.8 GHz, such as the Snapdragon 7s Gen 2)
-     * start at 30 FPS, 480 lines and half-size textures. Done once: a later choice is kept.
+     * start at 30 FPS and 480 lines, with quarter-size textures, half the grass and no shadows.
+     * Done once: a later choice is kept.
      */
     private void lightProfile() {
         SharedPreferences prefs = getSharedPreferences("fixes", MODE_PRIVATE);
@@ -64,7 +66,8 @@ public class GameActivity extends NativeActivity implements View.OnClickListener
         }
         if (fastest == 0) return; // unknown phone: leave the usual settings
         if (fastest < 2800000) {
-            String[][] settings = {{"fps_cap", "30"}, {"resolution_h", "480"}, {"texture_scale", "50"}};
+            String[][] settings = {{"fps_cap", "30"}, {"resolution_h", "480"}, {"texture_scale", "25"},
+                    {"grass", "1"}, {"shadows", "0"}};
             for (String[] setting : settings) {
                 try (FileWriter out = new FileWriter(new File(getExternalFilesDir(null), setting[0]))) {
                     out.write(setting[1] + "\n");

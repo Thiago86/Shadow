@@ -8,13 +8,15 @@
  * - The limit is the most the game aims for: while the phone can't hold it, the game runs at an
  *   even 60 or 30 instead of going flat out, which only heats the phone until it slows down.
  */
-#include <stdint.h>
+#include "shared.h"
 
 typedef struct { long sec, nsec; } Time;
 extern int clock_gettime(int clock, Time *time);
 extern void *dlsym(void *handle, const char *name);
 extern void sn_log(const char *format, ...);
 extern int64_t frame_sleep(void);           /* ns this thread slept in the frame limiter so far */
+
+extern Shared shared;                       /* boost.c */
 
 /* variables of libsekiro.so, placed by pacing.ld */
 extern float sn_fps_target;                 /* seconds per frame, 0 until the limiter ran */
@@ -194,6 +196,8 @@ int present(void *queue, PresentInfo *info, int (*call)(void *, const PresentInf
         times_info.count = 1;
         times_info.pTimes = &present_time;
         info->pNext = &times_info;
+        shared.shown_at = last_present;
+        shared.frames++;
     }
     int result = call(queue, info);
     info->pNext = next;

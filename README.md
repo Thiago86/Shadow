@@ -111,7 +111,8 @@ Shadow/
     relax.py                - Removes memory-order waits the translated code does not need
     pacing.py               - Compiles native/ and hooks it into the library
     build_perf.py           - Compiles the sampling profiler that writes to the log
-    *test.py                - Tests that run the patched library in an ARM64 emulator
+    phone.py, *test.py      - Tests that run the patched library in an ARM64 emulator
+    *test.c                 - Tests that run parts of the added code on a PC
   native/                   - C and assembly code added to the library
   icons/
     sekiro_icon.png         - App icon (512x512)
@@ -156,6 +157,9 @@ Shadow/
    ```bash
    python3 scripts/build.py apk_decompiled SekiroNative.apk
    ```
+   Add `--xiaomi` to also get `SekiroNative_Xiaomi.apk`. Xiaomi, Redmi and POCO phones are known to
+   limit the processor by the app's internal name; that APK carries the name of a benchmark app and
+   is otherwise the same. It installs next to the normal one and uses the same game folder and saves.
 
 ### Technical notes
 
@@ -277,7 +281,8 @@ Shadow/
     relax.py                - Remove esperas de memória que o código traduzido não precisa
     pacing.py               - Compila native/ e liga esse código à biblioteca
     build_perf.py           - Compila o medidor de desempenho que grava no log
-    *test.py                - Testes que rodam a biblioteca modificada em um emulador ARM64
+    phone.py, *test.py      - Testes que rodam a biblioteca modificada em um emulador ARM64
+    *test.c                 - Testes que rodam partes do código acrescentado em um PC
   native/                   - Código C e assembly acrescentado à biblioteca
   icons/
     sekiro_icon.png         - Icone do app (512x512)
@@ -322,6 +327,10 @@ Shadow/
    ```bash
    python3 scripts/build.py apk_decompiled SekiroNative.apk
    ```
+   Com `--xiaomi` sai também o `SekiroNative_Xiaomi.apk`. Celulares Xiaomi, Redmi e POCO são
+   conhecidos por limitar o processador conforme o nome interno do app; esse APK leva o nome de um app
+   de benchmark e no resto é igual. Ele instala ao lado do normal e usa a mesma pasta do jogo e os
+   mesmos saves.
 
 ### Notas tecnicas
 

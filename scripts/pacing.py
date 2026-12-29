@@ -2,7 +2,8 @@
 Builds native/*.c and native/entry.S and patches them into libsekiro.so: even frame pacing on
 screen, a FRAME-RATE LIMIT that applies without a restart and steps down to what the phone can
 hold, no drawing in the background, screen images no larger than the picture, and less work for
-the processor (large pages, cheaper virtual calls, all the fast cores in use).
+the processor (large pages, cheaper virtual calls, all the fast cores in use, events and locks
+that only wake the threads they are for, command buffers that are used again).
 
 Needs clang, ld.lld and llvm-objcopy.
 """
@@ -15,8 +16,15 @@ import tempfile
 
 NATIVE = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'native')
 
-# unused code: the bodies of startup::draw and startup::show_message, patched to a plain return
-CAVES = {'.cave': (0x11b0df10, 0x11b0eb94), '.cave2': (0x11b0d264, 0x11b0df08)}
+# where the new code goes (pacing.ld) and the end of the room for it: the bodies of startup::draw
+# and startup::show_message, patched to a plain return, and of the functions replaced below
+CAVES = {
+    '.cave': (0x11b0df10, 0x11b0eb94), '.cave2': (0x11b0d268, 0x11b0df08),
+    '.enter': (0x9e156f0, 0x9e158f4), '.leave': (0x9e171ac, 0x9e17278), '.wait': (0x9e47b94, 0x9e4824c),
+    '.spin': (0x9eb5358, 0x9eb5434), '.reset': (0x9eec640, 0x9eec75c), '.set': (0x9fec228, 0x9fec380),
+    '.signal': (0xa0ab79c, 0xa0ab884), '.release': (0xa168f18, 0xa1690c8), '.acquire': (0x11ac4bcc, 0x11ac4f90),
+    '.trim': (0x11ac4f94, 0x11ac51ec),
+}
 CAVE = CAVES['.cave'][0]
 STATE, STATE_END = 0x12361000, 0x12362000   # the variables (pacing.ld)
 BSS_END = 0x123601a8                # where the engine's own end
@@ -40,9 +48,29 @@ HOOKS = (
     (0x09e325dc, '48fc9fc8', 'state_call_entry', 'b'),        # stlr x8, [x2]
     (0x09ee2e34, '48fc9fc8', 'state_jump_entry', 'b'),        # stlr x8, [x2]
     (0x11a4c8bc, 'fd7bbea9', 'span_entry', 'b'),              # stp x29, x30 in sn_pass_span
+    (0x0a41e13c, '741640f9', 'forget_entry', 'b'),            # ldr x20, [x19, #0x28] in CloseHandle
+    (0x09f8c470, 'c0023fd6', 'segment_entry', 'b'),           # blr x22 in begin_segment
+)
+# the same, for functions of the engine that native/sync.c and native/pools.c have new versions of
+REPLACED = (
+    (0x09e47b90, 'fd7bbaa9', 'wait_objects', 'b'),
+    (0x0a0ab798, 'fd7bbea9', 'signal_object', 'b'),           # k_signal_locked
+    (0x09fec224, 'ffc301d1', 'set_event', 'b'),
+    (0x09eec63c, 'fd7bbda9', 'reset_event', 'b'),
+    (0x0a168f14, 'ff8302d1', 'release_semaphore', 'b'),
+    (0x09e156ec, 'fd7bbca9', 'enter_critical_section', 'b'),
+    (0x09e171a8, 'fd7bbda9', 'leave_critical_section', 'b'),
+    (0x09eb5354, 'ff8301d1', 'spin_lock', 'b'),
+    (0x11ac51ec, 'ff4302d1', 'give_back', 'b'),               # gxn::list_pool_release
+    (0x11ac4f90, 'ff8302d1', 'report_pools', 'b'),            # gxn::cb_report
 )
 # (address, instruction before, instruction after)
 PATCHES = (
+    # gxn::list_pool_acquire: no pool until the list needs one (mov x0, xzr; ret)
+    (0x11ac4bc4, 'ff0303d1', 'e0031faa'),
+    (0x11ac4bc8, 'fd7b06a9', 'c0035fd6'),
+    # com_addref: no order with other memory needed to count a reference (ldaddal -> ldadd)
+    (0x09e158fc, '2801e8b8', '280128b8'),
     # ovl::draw: the buttons' texture is as large as the screen's images, not half (asr #1 -> #0)
     (0x09f897c0, '087d0113', '087d0013'),
     (0x09f897c8, '297d0113', '297d0013'),
@@ -68,9 +96,10 @@ def build():
     clang = tool('clang')
     with tempfile.TemporaryDirectory() as work:
         objects = []
-        for source in ('entry.S', 'pacing.c', 'screen.c', 'boost.c'):
+        for source, size in (('entry.S', '-O2'), ('pacing.c', '-O2'), ('screen.c', '-O2'),
+                             ('boost.c', '-Os'), ('sync.c', '-Os'), ('pools.c', '-Os')):
             objects.append(os.path.join(work, source + '.o'))
-            subprocess.run([clang, '--target=aarch64-linux-android29', '-O2', '-ffreestanding',
+            subprocess.run([clang, '--target=aarch64-linux-android29', '-march=armv8.2-a+rcpc', size, '-ffreestanding',
                             '-fno-pic', '-fno-pie', '-fno-builtin', '-fno-stack-protector',
                             '-fno-unwind-tables', '-fno-asynchronous-unwind-tables', '-Wall',
                             '-ffunction-sections',
@@ -78,6 +107,10 @@ def build():
         elf = os.path.join(work, 'pacing.elf')
         subprocess.run([tool('ld.lld'), '-T', os.path.join(NATIVE, 'pacing.ld'), '-e', 'present_entry',
                         '--no-pie', '-z', 'norelro', *objects, '-o', elf], check=True)
+        headers = subprocess.run([tool('llvm-objdump'), '-h', elf], check=True, capture_output=True, text=True)
+        starts = {parts[1]: int(parts[3], 16) for parts in map(str.split, headers.stdout.splitlines())
+                  if len(parts) > 4 and parts[1] in CAVES}
+        assert starts == {section: start for section, (start, _) in CAVES.items()}, starts
         code = {}
         for section in CAVES:
             raw = os.path.join(work, section + '.bin')
@@ -94,7 +127,7 @@ def build():
             if parts[-2] in 'bB' and len(parts) == 4:          # a variable and its size
                 assert int(parts[0], 16) + int(parts[1], 16) <= STATE_END, parts
     assert symbols['present_entry'] == CAVE, hex(symbols['present_entry'])
-    assert symbols['main_thread'] == STATE, hex(symbols['main_thread'])
+    assert symbols['shared'] == STATE, hex(symbols['shared'])
     for section, (start, end) in CAVES.items():
         assert start + len(code[section]) <= end, (section, hex(len(code[section])))
     return code, symbols
@@ -108,7 +141,7 @@ def patch(data, file_offset):
         assert data[at:at + 4] == struct.pack('<I', 0xd65f03c0), 'startup screens must be a plain return'
 
     changes = [(address, before, branch(address, symbols[name], kind == 'bl'), kind == 'bl')
-               for address, before, name, kind in HOOKS]
+               for address, before, name, kind in HOOKS + REPLACED]
     changes += [(address, before, bytes.fromhex(after), True) for address, before, after in PATCHES]
     for address, before, new, link in changes:
         at = file_offset(data, address)
@@ -117,6 +150,7 @@ def patch(data, file_offset):
         data[at:at + 4] = new
 
     for section, (start, end) in CAVES.items():
+        assert not any(start <= address < end for address, *_ in changes), section
         at = file_offset(data, start)
         data[at:at + len(code[section])] = code[section]
 
@@ -133,4 +167,5 @@ def patch(data, file_offset):
     size, = struct.unpack_from('<Q', data, last + 40)
     assert start + size in (BSS_END, STATE_END), hex(start + size)
     struct.pack_into('<Q', data, last + 40, STATE_END - start)
-    print(f'  frame pacing, self-adjusting limit, background pause, screen images, large pages ({sum(map(len, code.values()))} bytes of code)')
+    print(f'  frame pacing, self-adjusting limit, background pause, screen images, large pages, '
+          f'events and locks, command buffers ({sum(map(len, code.values()))} bytes of code)')

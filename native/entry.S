@@ -4,6 +4,7 @@
     .global present_entry, create_device_entry, limiter_entry, menu_tail_entry
     .global wait_entry, capabilities_entry
     .global native_call_entry, state_call_entry, state_jump_entry, span_entry
+    .global wait_times, forget_entry, segment_entry
 
 // in place of "blr x8" in dxgi::Present: x0 queue, x1 VkPresentInfoKHR*, x8 vkQueuePresentKHR
 present_entry:
@@ -80,3 +81,37 @@ span_entry:
     stp     x29, x30, [sp, #-0x20]!
     b       span_return
 1:  ret
+
+// int64_t *wait_times(void): where the engine adds up how long this thread waited, for the log.
+wait_times:
+    stp     x29, x30, [sp, #-16]!
+    adrp    x0, wait_times_tls
+    ldr     x1, [x0, :lo12:wait_times_tls]
+    add     x0, x0, :lo12:wait_times_tls
+    blr     x1
+    mrs     x1, tpidr_el0
+    add     x0, x0, x1
+    ldp     x29, x30, [sp], #16
+    ret
+
+// in place of "ldr x20, [x19, #0x28]" in CloseHandle: x19 the handle's node, with the lock of the
+// handles held. The table in sync.c forgets the handle. x9 is still needed.
+forget_entry:
+    ldp     x8, x20, [x19, #0x20]
+    adrp    x10, handle_slots
+    ldr     x10, [x10, :lo12:handle_slots]
+    cbz     x10, 1f
+    ubfx    x8, x8, #2, #10
+    add     x10, x10, x8, lsl #3
+    stlr    xzr, [x10]
+1:  b       forget_return
+
+// in place of "blr x22", vkAllocateCommandBuffers, in gxn::Encoder::begin_segment: x19 the
+// encoder, x2 where the buffer goes
+segment_entry:
+    ldr     x0, [x19, #0x2618]
+    mov     x1, x2
+    bl      segment_buffer
+    cbnz    w0, 1f
+    b       segment_ready
+1:  b       segment_failed

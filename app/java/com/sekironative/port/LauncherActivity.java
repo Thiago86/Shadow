@@ -113,7 +113,8 @@ public class LauncherActivity extends Activity implements SensorEventListener {
         for (String path : new String[] {"/storage/emulated/0/Sekiro/sekiro.exe",
                 "/storage/emulated/0/Sekiro/game/sekiro.exe"}) {
             File exe = new File(path);
-            if (exe.isFile()) return exe.length() == EXE_SIZE ? Texts.FOUND : Texts.WRONG_VERSION;
+            if (!exe.isFile()) continue;
+            return exe.length() != EXE_SIZE ? Texts.WRONG_VERSION : Phone.otherApk(this) ? Texts.OTHER_APK : Texts.FOUND;
         }
         return Texts.MISSING;
     }

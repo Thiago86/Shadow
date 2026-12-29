@@ -16,10 +16,10 @@ import java.util.Map;
 
 /**
  * Every 10 seconds, writes to the log how hot the phone is, the clock its cores run at and may
- * run at, the threads that use the most CPU, what the game's main thread does with its time, and
- * the memory. During play it also samples, for 10 of every 40 seconds, which functions the
- * threads are in (native/perf). It has its own low priority thread, so the game's threads never
- * wait for these reads.
+ * run at, the threads that use the most CPU, the frame rate, what the game's main thread does with
+ * its time, and the memory. During play it also samples, for 10 of every 40 seconds, which
+ * functions the threads are in (native/perf). It has its own low priority thread, so the game's
+ * threads never wait for these reads. In between, Cores finds the best cores for the threads.
  */
 final class PerfLog extends Thread {
     private static final int SECONDS = 10, SHOWN = 10;
@@ -28,18 +28,22 @@ final class PerfLog extends Thread {
     private static final boolean NATIVE = load();
 
     private final Context context;
+    private final Cores cores;
     private Map<String, Long> before = new HashMap<>();
     private long[] mainBefore;
     private int interval, sinceProfile = PROFILE_EVERY, profiles;
-    private boolean watching, pagesShown;
+    private boolean watching, playing, pagesShown;
 
     PerfLog(Context context) {
         super("PerfLog");
         this.context = context;
+        cores = new Cores(context);
         setDaemon(true);
     }
 
     private static native int mainThread();
+
+    private static native void counts(int seconds);
 
     private static native void watch(int[] threads, int[] groups);
 
@@ -60,7 +64,7 @@ final class PerfLog extends Thread {
         Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND);
         try {
             while (true) {
-                sleep(SECONDS * 1000);
+                cores.during(SECONDS * 1000, NATIVE ? mainThread() : 0, playing);
                 try {
                     interval();
                 } catch (RuntimeException e) {
@@ -81,7 +85,10 @@ final class PerfLog extends Thread {
         long[] used = usage(ids);
         log(heat() + " | " + clocks() + " | cpu ms/s: " + busiest(ids, used));
         int main = NATIVE ? mainThread() : 0;
-        if (main != 0) log(mainThreadTimes(main));
+        if (main != 0) {
+            log(mainThreadTimes(main));
+            counts(SECONDS);
+        }
         log(memory());
         if (main == 0) return;
         if (!pagesShown && interval >= 3) {
@@ -91,7 +98,7 @@ final class PerfLog extends Thread {
         profile(ids, used, main);
     }
 
-    private static void log(String text) {
+    static void log(String text) {
         Log.i("SekiroNative", "perf: " + text);
     }
 
@@ -110,7 +117,8 @@ final class PerfLog extends Thread {
             threads[count] = id;
             groups[count++] = id == main ? 0 : draws ? 1 : name.startsWith("MOMain") ? 2 : 3;
         }
-        if (drawing < 150 || sinceProfile < PROFILE_EVERY || profiles >= PROFILES) return;
+        playing = drawing >= 150;
+        if (!playing || sinceProfile < PROFILE_EVERY || profiles >= PROFILES) return;
         watch(Arrays.copyOf(threads, count), Arrays.copyOf(groups, count));
         watching = true;
         sinceProfile = 0;
@@ -136,13 +144,15 @@ final class PerfLog extends Thread {
         }
     }
 
-    /** "cpu0 2745/3532 cpu6 2566/4473": now / allowed, in MHz, for the two kinds of cores. */
+    /** "cpu0 1958/1958 of 1958 cpu7 2054/2054 of 2400": now / allowed, of what it was made for. */
     private static String clocks() {
         StringBuilder text = new StringBuilder();
         for (int core : new int[] {0, Runtime.getRuntime().availableProcessors() - 1}) {
-            String dir = "/sys/devices/system/cpu/cpu" + core + "/cpufreq/scaling_";
+            String dir = "/sys/devices/system/cpu/cpu" + core + "/cpufreq/";
             text.append(text.length() > 0 ? " " : "").append("cpu").append(core).append(' ')
-                    .append(number(dir + "cur_freq") / 1000).append('/').append(number(dir + "max_freq") / 1000);
+                    .append(number(dir + "scaling_cur_freq") / 1000).append('/')
+                    .append(number(dir + "scaling_max_freq") / 1000).append(" of ")
+                    .append(number(dir + "cpuinfo_max_freq") / 1000);
         }
         long gpu = number("/sys/class/kgsl/kgsl-3d0/gpuclk"), most = number("/sys/class/kgsl/kgsl-3d0/max_gpuclk");
         if (gpu > 0) text.append(" gpu ").append(gpu / 1000000).append('/').append(most / 1000000);
@@ -168,9 +178,10 @@ final class PerfLog extends Thread {
         for (int i = 0; i < order.length; i++) order[i] = used[i] * 10000 + i;
         Arrays.sort(order);
         StringBuilder text = new StringBuilder();
+        String app = line("/proc/self/comm");   // also what threads without a name of their own show
         for (int i = order.length - 1; i >= 0 && i >= order.length - SHOWN && order[i] >= 10000; i--) {
-            text.append(line("/proc/self/task/" + ids[(int) (order[i] % 10000)] + "/comm"))
-                    .append(' ').append(order[i] / 10000).append(", ");
+            String id = ids[(int) (order[i] % 10000)], name = line("/proc/self/task/" + id + "/comm");
+            text.append(name).append(name.equals(app) ? "#" + id : "").append(' ').append(order[i] / 10000).append(", ");
         }
         return text.toString();
     }
@@ -221,7 +232,7 @@ final class PerfLog extends Thread {
         }
     }
 
-    private static String line(String path) {
+    static String line(String path) {
         try (BufferedReader in = new BufferedReader(new FileReader(path))) {
             String line = in.readLine();
             return line == null ? "" : line;

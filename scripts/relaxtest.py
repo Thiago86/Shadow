@@ -19,6 +19,7 @@ from unicorn import (UC_ARCH_ARM64, UC_HOOK_MEM_FETCH_UNMAPPED, UC_HOOK_MEM_READ
 from unicorn.arm64_const import (UC_ARM64_REG_LR, UC_ARM64_REG_PC, UC_ARM64_REG_Q0, UC_ARM64_REG_SP,
                                  UC_ARM64_REG_X0, UC_ARM64_REG_TPIDR_EL0, UC_CPU_ARM64_MAX)
 
+import pacing
 import relax
 
 HEAP, PAGES, CPU, STACK, GUEST_STACK, DONE = (0x40000000, 64, 0x50000000, 0x60000000, 0x70000000,
@@ -63,7 +64,10 @@ class Machine:
             content = bytes(self.fill(page))
             uc.mem_map(page, 0x1000)
             uc.mem_write(page, content)
-            self.pages[page] = zlib.crc32(content)
+            for address, *_ in pacing.REPLACED:             # new code there: left out on both sides
+                if page <= address < page + 0x1000:
+                    uc.mem_write(address, struct.pack('<I', 0xd65f03c0))
+            self.pages[page] = zlib.crc32(uc.mem_read(page, 0x1000))
         return True
 
     def in_code(self, uc, access, address, size, value, user):
