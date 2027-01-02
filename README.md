@@ -10,8 +10,6 @@
 
 Shadow is an unofficial native recompilation (recomp) of **Sekiro: Shadows Die Twice** for Android. It takes the original PC game and translates it from x86 to ARM64, allowing it to run natively on Android phones — no emulation, no streaming.
 
-The original port was removed from GitHub. This project preserves and improves upon that work.
-
 ### What does the recomp do?
 
 - Translates the entire PC game binary (x86) to ARM64 machine code
@@ -179,8 +177,6 @@ Sekiro: Shadows Die Twice is property of FromSoftware / Activision.
 ### O que e isso?
 
 Shadow e uma recompilacao nativa (recomp) nao oficial de **Sekiro: Shadows Die Twice** para Android. Ele pega o jogo original de PC e traduz de x86 para ARM64, permitindo rodar nativamente em celulares Android — sem emulacao, sem streaming.
-
-O port original foi removido do GitHub. Este projeto preserva e melhora esse trabalho.
 
 ### O que a recomp faz?
 
